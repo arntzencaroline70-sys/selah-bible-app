@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="parchment">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' https://audio.bible.helloao.org; connect-src 'self' https://bible.helloao.org https://www.sefaria.org https://bible-api.com https://bolls.life; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>Selah - Bible App</title>
+  <meta name="description" content="Selah - Bible App: Read through all 66 books of the Bible from Jan 1 to Dec 31 with 6 reading plans, multi-language translations &amp; narration, concordance, and Kids Bible Stories (Ages 1–10).">
+  <meta name="theme-color" content="#8B3A2F" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Selah - Bible App">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/x-icon" href="./icons/bible-app.ico">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+  <div class="app-shell" id="app-shell">
+    <!-- ==================== DESKTOP SIDEBAR ==================== -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <img src="./icons/icon-192.png" alt="" class="brand-icon" width="40" height="40">
+        <div class="brand-text">
+          <div class="brand-title">Selah - Bible App</div>
+          <div class="brand-sub">Pause • Read • Reflect</div>
+        </div>
+      </div>
+
+      <div class="sidebar-progress-card" id="sidebar-progress-card">
+        <div class="ring-wrap">
+          <svg class="progress-ring" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
+            <circle class="ring-track" cx="32" cy="32" r="26" fill="none" stroke-width="5"></circle>
+            <circle class="ring-fill" id="sidebar-ring-fill" cx="32" cy="32" r="26" fill="none" stroke-width="5" stroke-dasharray="163.36" stroke-dashoffset="163.36" stroke-linecap="round"></circle>
+          </svg>
+          <span class="ring-label" id="sidebar-pct-label">0%</span>
+        </div>
+        <div class="sidebar-progress-meta">
+          <div class="meta-strong" id="sidebar-days-label">0 / 365 days</div>
+          <div class="meta-muted" id="sidebar-chapters-label">0 / 1,189 ch.</div>
+          <div class="meta-streak" id="sidebar-streak-label">Start your streak</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Main sections">
+        <button class="nav-btn active" data-view="today" type="button" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <span>Today</span>
+        </button>
+        <button class="nav-btn" data-view="reader" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span>Bible Reader</span>
+        </button>
+        <button class="nav-btn" data-view="plan" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>365-Day Plan</span>
+        </button>
+        <button class="nav-btn" data-view="timeline" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><circle cx="12" cy="6" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M14.5 6H20"/><path d="M4 12h5.5"/><path d="M14.5 18H20"/></svg>
+          <span>Books &amp; Order</span>
+        </button>
+        <button class="nav-btn" data-view="concordance" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/><path d="M11 8v6"/></svg>
+          <span>Concordance</span>
+        </button>
+        <button class="nav-btn" data-view="kids" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Kids Stories (1–10)</span>
+        </button>
+        <button class="nav-btn" data-view="notes" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          <span>Notes &amp; Saved</span>
+        </button>
+        <button class="nav-btn" data-view="sync" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <span>Phone &amp; Offline</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-status-pill" id="sidebar-sync-pill" title="Sync status">
+          <span class="status-dot" id="sync-dot"></span>
+          <span id="sync-status-text">Local storage</span>
+        </div>
+        <button class="btn-install hidden" id="btn-pwa-install" type="button">
+          Install App
+        </button>
+        <div class="theme-switcher" role="group" aria-label="Color Theme">
+          <button type="button" class="theme-chip" data-theme-set="parchment" title="Parchment Light">Light</button>
+          <button type="button" class="theme-chip" data-theme-set="sepia" title="Warm Sepia">Sepia</button>
+          <button type="button" class="theme-chip" data-theme-set="night" title="Evening Dark">Night</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN CONTENT AREA ==================== -->
+    <div class="main-wrap">
+      <!-- Mobile & Compact Top Header -->
+      <header class="mobile-header" id="mobile-header">
+        <div class="mobile-header-left">
+          <img src="./icons/icon-192.png" alt="" class="mobile-brand-icon" width="28" height="28">
+          <span class="mobile-title" id="mobile-header-title">Selah - Bible App</span>
+        </div>
+        <div class="mobile-header-right">
+          <button type="button" class="mobile-conc-pill" id="btn-mobile-kids" title="Kids Bible Stories (Ages 1-10)" aria-label="Open Kids Bible Stories">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Kids</span>
+          </button>
+          <button type="button" class="mobile-conc-pill" id="btn-mobile-concordance" title="Open Bible Concordance" aria-label="Open Bible Concordance">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>Search</span>
+          </button>
+          <button type="button" class="icon-btn" id="btn-mobile-theme" title="Switch Reading Theme" aria-label="Switch Reading Theme">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="main-content" id="main-content" tabindex="-1">
+        <!-- Global Mini Audio Bar (shown when audio is playing/paused while viewing another tab) -->
+        <div class="mini-audio-bar hidden" id="mini-audio-bar" role="region" aria-label="Active audio narration">
+          <span class="mini-audio-label" id="mini-audio-label">Narrating...</span>
+          <div class="mini-audio-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-mini-audio-toggle">Pause</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-mini-audio-open">Open Reader</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-mini-audio-stop" aria-label="Stop narration">✕</button>
+          </div>
+        </div>
+        <!-- VIEW 1: TODAY -->
+        <section class="view active" id="view-today" aria-label="Today's Reading"></section>
+
+        <!-- VIEW 2: READER -->
+        <section class="view" id="view-reader" aria-label="Bible Reader"></section>
+
+        <!-- VIEW 3: 365-DAY PLAN -->
+        <section class="view" id="view-plan" aria-label="365-Day Reading Plan"></section>
+
+        <!-- VIEW 4: CHRONOLOGICAL TIMELINE -->
+        <section class="view" id="view-timeline" aria-label="Chronological Old Testament and Bible Timeline"></section>
+
+        <!-- VIEW 4B: BIBLE CONCORDANCE -->
+        <section class="view" id="view-concordance" aria-label="Bible Concordance Search"></section>
+
+        <!-- VIEW 4C: KIDS BIBLE STORIES (AGES 1-10) -->
+        <section class="view" id="view-kids" aria-label="Kids Bible Stories for Ages 1 to 10"></section>
+
+        <!-- VIEW 5: NOTES & BOOKMARKS -->
+        <section class="view" id="view-notes" aria-label="Notes, Bookmarks, and Highlights"></section>
+
+        <!-- VIEW 6: PHONE, OFFLINE & SYNC -->
+        <section class="view" id="view-sync" aria-label="Phone Access, Offline Download, and Sync"></section>
+      </main>
+    </div>
+
+    <!-- ==================== MOBILE BOTTOM TAB BAR ==================== -->
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile Navigation">
+      <button class="mnav-btn active" data-view="today" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+        <span>Today</span>
+      </button>
+      <button class="mnav-btn" data-view="reader" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        <span>Read</span>
+      </button>
+      <button class="mnav-btn" data-view="plan" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Plan</span>
+      </button>
+      <button class="mnav-btn" data-view="timeline" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><circle cx="12" cy="6" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="18" r="2.5"/></svg>
+        <span>Books</span>
+      </button>
+      <button class="mnav-btn" data-view="notes" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span>Saved</span>
+      </button>
+      <button class="mnav-btn" data-view="sync" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        <span>Phone</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODALS & OVERLAYS ==================== -->
+  <!-- Book & Chapter Picker Modal -->
+  <div class="modal-backdrop hidden" id="book-picker-modal" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+    <div class="modal-sheet modal-large">
+      <div class="modal-header">
+        <h2 id="picker-title">Browse Scripture</h2>
+        <button type="button" class="icon-btn" id="btn-close-picker" aria-label="Close">✕</button>
+      </div>
+      <div class="picker-controls">
+        <div class="segmented" id="picker-order-toggle">
+          <button type="button" class="seg-btn active" data-order="chronological">Chronological</button>
+          <button type="button" class="seg-btn" data-order="canonical">Standard</button>
+          <button type="button" class="seg-btn" data-order="tanakh">Tanakh</button>
+        </div>
+        <input type="search" id="picker-search" class="text-input" placeholder="Search book (e.g., Psalms, Isaiah, John)...">
+      </div>
+      <div class="modal-body" id="picker-body"></div>
+    </div>
+  </div>
+
+  <!-- Verse Action & Note Drawer -->
+  <div class="modal-backdrop hidden" id="verse-drawer-modal" role="dialog" aria-modal="true" aria-labelledby="verse-drawer-ref">
+    <div class="modal-sheet modal-compact">
+      <div class="modal-header">
+        <div>
+          <h3 id="verse-drawer-ref">Genesis 1:1</h3>
+          <p class="verse-drawer-preview" id="verse-drawer-preview"></p>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-verse-drawer" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="drawer-section">
+          <label class="drawer-label">Highlight Verse</label>
+          <div class="highlight-swatches" id="highlight-swatches">
+            <button type="button" class="swatch swatch-gold" data-color="gold" title="Gold">Gold</button>
+            <button type="button" class="swatch swatch-sage" data-color="sage" title="Sage">Sage</button>
+            <button type="button" class="swatch swatch-sky" data-color="sky" title="Sky">Sky</button>
+            <button type="button" class="swatch swatch-rose" data-color="rose" title="Rose">Rose</button>
+            <button type="button" class="swatch swatch-clear" data-color="" title="Remove Highlight">Clear</button>
+          </div>
+        </div>
+        <div class="drawer-actions-row">
+          <button type="button" class="btn btn-secondary" id="btn-verse-listen">Listen Here</button>
+          <button type="button" class="btn btn-secondary" id="btn-verse-bookmark">Bookmark</button>
+          <button type="button" class="btn btn-secondary" id="btn-verse-copy">Copy</button>
+          <button type="button" class="btn btn-secondary hidden" id="btn-verse-share">Share</button>
+        </div>
+        <div class="drawer-actions-row" style="margin-top:-6px;">
+          <a class="btn btn-secondary btn-sm" id="link-verse-strongs" href="#" target="_blank" rel="noopener noreferrer" style="flex:1;">Strong’s Hebrew/Greek (BLB) ↗</a>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-verse-open-conc" style="flex:1;">Search Concordance</button>
+        </div>
+        <div class="drawer-section">
+          <label class="drawer-label" for="verse-note-input">Personal Study Note</label>
+          <textarea id="verse-note-input" class="textarea-input" rows="4" placeholder="Write a reflection, prayer, or cross-reference..."></textarea>
+          <div class="drawer-note-footer">
+            <button type="button" class="btn btn-ghost hidden" id="btn-delete-note">Delete Note</button>
+            <button type="button" class="btn btn-primary" id="btn-save-note">Save Note</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Scripts (ordered cleanly so both http:// PWA and file:// work seamlessly) -->
+  <script src="./js/bible-data.js"></script>
+  <script src="./js/reading-plan.js"></script>
+  <script src="./js/bible-api.js"></script>
+  <script src="./js/storage-sync.js"></script>
+  <script src="./js/audio-reader.js"></script>
+  <script src="./js/kids-stories.js"></script>
+  <script src="./js/qr.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

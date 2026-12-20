@@ -1,0 +1,26 @@
+{
+  "name": "Selah - Bible App",
+  "short_name": "Selah - Bible App",
+  "description": "Pause, read, and reflect through all 66 books of the Bible from Jan 1 to Dec 31 — with 6 reading plans, multi-language translations & audio narration, concordance, and Kids Bible Stories (Ages 1–10).",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FAF7F2",
+  "theme_color": "#8B3A2F",
+  "categories": ["books", "education", "lifestyle"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
