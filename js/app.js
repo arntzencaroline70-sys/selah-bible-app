@@ -70,6 +70,14 @@
     beginnerGuideOpen: false,
     kidsFilter: 'all',
     kidsSelectedId: null,
+    installGuideTab: (function () {
+      const ua = String(navigator.userAgent || '').toLowerCase();
+      if (/iphone|ipad|ipod/.test(ua)) return 'ios';
+      if (/android/.test(ua)) return 'android';
+      return 'ios';
+    })(),
+    swRegistration: null,
+    updateReady: false,
     lastFocusedEl: null,
     offlineAbort: null,
     offlineProgress: { completed: 0, total: 0, downloaded: 0, failed: 0 },
@@ -269,6 +277,201 @@
         refreshCacheCount();
       });
     }
+  }
+
+  function buildQuickJumpBarHtml(prefix) {
+    return (
+      '<div class="quick-jump-wrap" id="' + prefix + '-jump-wrap">' +
+        '<form class="quick-jump-form" id="' + prefix + '-jump-form" autocomplete="off">' +
+          '<svg class="quick-jump-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>' +
+          '<input type="search" class="quick-jump-input" id="' + prefix + '-jump-input" aria-label="Find a Bible book, chapter, or verse" placeholder="Go to any book or verse (e.g., Psalms, Romans 8, John 3:16, Jean 3:16)...">' +
+          '<button type="submit" class="btn btn-primary btn-sm">Go</button>' +
+        '</form>' +
+        '<div class="quick-jump-dropdown hidden" id="' + prefix + '-jump-dropdown" role="listbox" aria-label="Matching Bible books and verses"></div>' +
+      '</div>'
+    );
+  }
+
+  function bindQuickJumpBar(prefix) {
+    const wrap = document.getElementById(prefix + '-jump-wrap');
+    const form = document.getElementById(prefix + '-jump-form');
+    const input = document.getElementById(prefix + '-jump-input');
+    const dd = document.getElementById(prefix + '-jump-dropdown');
+    if (!wrap || !form || !input || !dd) return;
+
+    function hideDropdown() {
+      dd.classList.add('hidden');
+    }
+
+    function renderDropdown(rawVal) {
+      const q = String(rawVal || '').trim();
+      if (!q) {
+        dd.innerHTML = '';
+        hideDropdown();
+        return;
+      }
+
+      const exactRef = API.parseScriptureReference(q);
+      const bookMatches = API.searchBooks(q, 6);
+      const rows = [];
+
+      if (exactRef) {
+        rows.push(
+          '<div class="quick-jump-item is-featured" data-qj-ref="' + esc(exactRef.bookId) + ':' + exactRef.chapter + ':' + (exactRef.verse || '') + '" role="option">' +
+            '<div class="quick-jump-item-main">' +
+              '<span class="quick-jump-book-name">Open ' + esc(exactRef.label) + '</span>' +
+              '<span class="quick-jump-book-meta">Direct Scripture Jump</span>' +
+            '</div>' +
+            '<span class="btn btn-success btn-sm">Read →</span>' +
+          '</div>'
+        );
+      }
+
+      for (let i = 0; i < bookMatches.length; i++) {
+        const b = bookMatches[i];
+        const chText = b.chapters === 1 ? '1 chapter' : (b.chapters + ' chapters');
+        rows.push(
+          '<div class="quick-jump-item" data-qj-book="' + esc(b.id) + '" role="option">' +
+            '<div class="quick-jump-item-main">' +
+              '<span class="quick-jump-book-name">' + esc(b.name) + '</span>' +
+              '<span class="stream-tag ' + (b.testament === 'OT' ? 'stream-tag-ot' : 'stream-tag-nt') + '">' + b.testament + '</span>' +
+              '<span class="quick-jump-book-meta">' + esc(chText) + '</span>' +
+            '</div>' +
+            '<div class="quick-jump-item-actions">' +
+              (b.chapters > 1
+                ? '<button type="button" class="btn btn-secondary btn-sm" data-qj-pick="' + esc(b.id) + '">Pick Chapter</button>'
+                : '') +
+              '<button type="button" class="btn btn-secondary btn-sm" data-qj-read1="' + esc(b.id) + '">Read' + (b.chapters > 1 ? ' Ch. 1' : '') + ' →</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      if (q.length >= 2) {
+        rows.push(
+          '<div class="quick-jump-item" data-qj-conc="' + esc(q) + '" role="option">' +
+            '<div class="quick-jump-item-main">' +
+              '<span style="font-size:13.5px;font-weight:650;color:var(--accent);">Search Concordance for “' + esc(q) + '”</span>' +
+              '<span class="quick-jump-book-meta">All 66 books</span>' +
+            '</div>' +
+            '<span class="btn btn-secondary btn-sm">Search →</span>' +
+          '</div>'
+        );
+      }
+
+      if (rows.length === 0) {
+        hideDropdown();
+        return;
+      }
+
+      dd.innerHTML = rows.join('');
+      dd.classList.remove('hidden');
+
+      dd.querySelectorAll('[data-qj-ref]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          const p = el.getAttribute('data-qj-ref').split(':');
+          hideDropdown();
+          input.value = '';
+          openReader(p[0], Number(p[1]), p[2] ? Number(p[2]) : null, null);
+        });
+      });
+
+      dd.querySelectorAll('[data-qj-pick]').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          const bId = btn.getAttribute('data-qj-pick');
+          hideDropdown();
+          input.value = '';
+          openBookPicker(bId);
+        });
+      });
+
+      dd.querySelectorAll('[data-qj-read1]').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          const bId = btn.getAttribute('data-qj-read1');
+          hideDropdown();
+          input.value = '';
+          openReader(bId, 1, null, null);
+        });
+      });
+
+      dd.querySelectorAll('[data-qj-book]').forEach(function (row) {
+        row.addEventListener('click', function () {
+          const bId = row.getAttribute('data-qj-book');
+          const bk = Data.BOOK_MAP[bId];
+          hideDropdown();
+          input.value = '';
+          if (bk && bk.chapters === 1) openReader(bId, 1, null, null);
+          else openBookPicker(bId);
+        });
+      });
+
+      dd.querySelectorAll('[data-qj-conc]').forEach(function (row) {
+        row.addEventListener('click', function () {
+          const term = row.getAttribute('data-qj-conc');
+          hideDropdown();
+          input.value = '';
+          switchView('concordance');
+          runConcordanceSearch(term, false);
+        });
+      });
+    }
+
+    input.addEventListener('input', function (e) {
+      renderDropdown(e.target.value);
+    });
+
+    input.addEventListener('focus', function () {
+      if (input.value.trim()) renderDropdown(input.value);
+    });
+
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        hideDropdown();
+      }
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (!q) {
+        openBookPicker(null);
+        return;
+      }
+      const exactRef = API.parseScriptureReference(q);
+      if (exactRef) {
+        hideDropdown();
+        input.value = '';
+        openReader(exactRef.bookId, exactRef.chapter, exactRef.verse, null);
+        return;
+      }
+      const matches = API.searchBooks(q, 1);
+      if (matches.length > 0) {
+        const top = matches[0];
+        hideDropdown();
+        input.value = '';
+        if (top.chapters === 1) openReader(top.id, 1, null, null);
+        else openBookPicker(top.id);
+        return;
+      }
+      if (q.length >= 2) {
+        hideDropdown();
+        input.value = '';
+        switchView('concordance');
+        runConcordanceSearch(q, false);
+      }
+    });
+
+    document.addEventListener('click', function onOutsideClick(e) {
+      if (!document.body.contains(wrap)) {
+        document.removeEventListener('click', onOutsideClick);
+        return;
+      }
+      if (!wrap.contains(e.target)) {
+        hideDropdown();
+      }
+    });
   }
 
   function getAdjacentChapter(bookId, chapter, delta) {
@@ -615,6 +818,10 @@
       ? Stories.STORIES.filter(function (s) { return Store.isKidsStoryDone(s.id); }).length
       : 0;
 
+    const isStandaloneApp = Boolean(
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true
+    );
     const familyStripHtml =
       '<div class="today-family-strip">' +
         '<div class="today-family-strip-label">' +
@@ -623,6 +830,7 @@
         '<div class="today-family-strip-actions">' +
           '<button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-beginner-guide">' + (ui.beginnerGuideOpen ? 'Hide Bible Guide' : 'New to the Bible?') + '</button>' +
           '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-kids-from-today">Kids Stories (' + kidsReadCount + '/26) →</button>' +
+          (!isStandaloneApp ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-install-from-today">Install on Phone</button>' : '') +
         '</div>' +
       '</div>';
 
@@ -675,6 +883,7 @@
         '</div>' +
       '</div>' +
 
+      buildQuickJumpBarHtml('today') +
       topSetupOrSwitcherHtml +
       familyStripHtml +
       beginnerGuideHtml +
@@ -753,6 +962,7 @@
         : '');
 
     container.innerHTML = html;
+    bindQuickJumpBar('today');
     if (showFirstRunSetup) {
       const setupPlanSel = document.getElementById('setup-plan-select');
       const setupTrSel = document.getElementById('setup-tr-select');
@@ -802,6 +1012,14 @@
     if (openKidsFromToday) {
       openKidsFromToday.addEventListener('click', function () {
         switchView('kids');
+      });
+    }
+    const openInstallFromToday = document.getElementById('btn-open-install-from-today');
+    if (openInstallFromToday) {
+      openInstallFromToday.addEventListener('click', function () {
+        switchView('sync');
+        refreshCacheCount();
+        Store.fetchServerInfo().then(function () { renderSyncView(); });
       });
     }
     const guideStarterBtn = document.getElementById('btn-guide-use-starter');
@@ -2001,9 +2219,11 @@
           '<p class="page-subtitle">' + esc(pageSub) + '</p>' +
         '</div>' +
       '</div>' +
+      buildQuickJumpBarHtml('timeline') +
       buildPlanAndTranslationBarHtml('timeline') +
       sectionsHtml;
 
+    bindQuickJumpBar('timeline');
     bindPlanAndTranslationBar('timeline');
 
     container.querySelectorAll('[data-tl-book]').forEach(function (card) {
@@ -2165,14 +2385,25 @@
 
     const trOpts = buildTranslationOptionsHtml(settings.translation);
 
-    // Check if user entered a direct verse reference (e.g., "John 3:16" or "Psalm 23")
-    const parsedRef = API.parseScriptureReference(ui.concQuery || ui.concSubmittedQuery);
+    // Check if user entered a direct verse reference (e.g., "John 3:16") OR a Bible book name (e.g., "Romans")
+    const rawConcQ = ui.concQuery || ui.concSubmittedQuery;
+    const parsedRef = API.parseScriptureReference(rawConcQ);
+    const matchedBooks = !parsedRef && rawConcQ ? API.searchBooks(rawConcQ, 1) : [];
+    const exactBookMatch = matchedBooks.length > 0 ? matchedBooks[0] : null;
     const refBannerHtml = parsedRef
       ? '<div class="conc-ref-jump-banner">' +
           '<div><strong>Direct Scripture Match:</strong> ' + esc(parsedRef.label) + '</div>' +
           '<button type="button" class="btn btn-success btn-sm" id="btn-conc-jump-ref">Open ' + esc(parsedRef.label) + ' in Reader →</button>' +
         '</div>'
-      : '';
+      : (exactBookMatch
+          ? '<div class="conc-ref-jump-banner">' +
+              '<div><strong>Bible Book Match:</strong> ' + esc(exactBookMatch.name) + ' (' + exactBookMatch.chapters + (exactBookMatch.chapters === 1 ? ' chapter' : ' chapters') + ')</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                (exactBookMatch.chapters > 1 ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-conc-pick-book">Pick Chapter</button>' : '') +
+                '<button type="button" class="btn btn-success btn-sm" id="btn-conc-open-book1">Read ' + esc(exactBookMatch.name) + (exactBookMatch.chapters > 1 ? ' 1' : '') + ' →</button>' +
+              '</div>' +
+            '</div>'
+          : '');
 
     let bodyHtml = '';
     if (ui.concLoading) {
@@ -2383,6 +2614,18 @@
     if (jumpRefBtn && parsedRef) {
       jumpRefBtn.addEventListener('click', function () {
         openReader(parsedRef.bookId, parsedRef.chapter, parsedRef.verse, null);
+      });
+    }
+    const pickBookBtn = document.getElementById('btn-conc-pick-book');
+    if (pickBookBtn && exactBookMatch) {
+      pickBookBtn.addEventListener('click', function () {
+        openBookPicker(exactBookMatch.id);
+      });
+    }
+    const openBook1Btn = document.getElementById('btn-conc-open-book1');
+    if (openBook1Btn && exactBookMatch) {
+      openBook1Btn.addEventListener('click', function () {
+        openReader(exactBookMatch.id, 1, null, null);
       });
     }
 
@@ -3060,15 +3303,83 @@
       : 0;
     const cachedPct = Math.min(100, Math.round((cachedCount / maxCacheChapters) * 100));
 
+    const shareUrl = isPublicHttps
+      ? (location.origin + location.pathname)
+      : (ui.selectedLanUrl || 'https://arntzencaroline70-sys.github.io/selah-bible-app/');
+
+    function renderInstallGuideBody(tab) {
+      if (tab === 'android') {
+        return (
+          '<div class="install-callout">' +
+            '<strong>Opened from WhatsApp, Facebook, or Email?</strong> Tap the <strong>three dots (⋮)</strong> at the top-right and tap <strong>Open in Chrome</strong> first—WhatsApp’s built-in preview does not show the Install button.' +
+          '</div>' +
+          (ui.deferredInstallPrompt
+            ? '<div style="margin-bottom:12px;"><button type="button" class="btn btn-primary" id="btn-guide-install-now">Install Selah - Bible App Now</button></div>'
+            : '') +
+          '<ol class="install-steps">' +
+            '<li>Open the link in <strong>Google Chrome</strong> (or <strong>Samsung Internet</strong>).</li>' +
+            '<li>In <strong>Chrome</strong>, tap the <strong>three dots (⋮)</strong> in the top-right corner. <em>(In Samsung Internet, tap the <strong>three lines (☰)</strong> at the bottom-right → <strong>Add page to</strong> → <strong>Home screen</strong>.)</em></li>' +
+            '<li>Tap <strong>Install app</strong> <em>(or <strong>Add to Home screen</strong> → <strong>Install</strong>)</em>.</li>' +
+            '<li>Tap <strong>Install</strong> to confirm. Wait 2 seconds—the burgundy <strong>Selah - Bible App</strong> icon will appear on your home screen!</li>' +
+          '</ol>' +
+          '<div class="install-troubleshoot">' +
+            '<strong>How to get future updates:</strong> Open Selah while online, wait 2 seconds, and tap <strong>Update Now</strong> (or close &amp; reopen once). You never need to uninstall, and your progress stays safely saved.' +
+          '</div>'
+        );
+      }
+      if (tab === 'desktop') {
+        return (
+          '<ol class="install-steps">' +
+            '<li>Open the link in <strong>Microsoft Edge</strong> or <strong>Google Chrome</strong> on your Windows PC or Mac.</li>' +
+            '<li>Look on the right side of the website address bar and click the small <strong>Install App</strong> icon (a screen with a downward arrow), then click <strong>Install</strong>.</li>' +
+            '<li><strong>Selah - Bible App</strong> now opens in its own clean window from your Start Menu, Desktop, or Dock!</li>' +
+          '</ol>' +
+          '<div class="install-troubleshoot">' +
+            '<strong>Tip:</strong> Your reading checkmarks, highlights, notes, and Kids Stories stay saved privately on your computer.' +
+          '</div>'
+        );
+      }
+      // Default: iPhone / iPad (iOS)
+      return (
+        '<div class="install-callout">' +
+          '<strong>Important (Most Common Issue on iPhone!):</strong> If you tapped the link inside <strong>WhatsApp, Facebook, or Email</strong>, first tap the <strong>Safari compass icon</strong> (bottom-right) or <strong>Open in Safari</strong>. Installing onto your iPhone Home Screen <strong>only works in Safari</strong> (not Chrome or inside WhatsApp).' +
+        '</div>' +
+        '<ol class="install-steps">' +
+          '<li>Make sure the link is open in Apple’s <strong>Safari</strong> browser.</li>' +
+          '<li>Tap the <strong>Share</strong> button at the bottom of the screen—it looks like a <strong>square with an arrow pointing up (↑)</strong>. <em>(On iPad it is near the top-right.)</em></li>' +
+          '<li><strong>Scroll down</strong> the popup menu until you see <strong>Add to Home Screen</strong> (with a <strong>+</strong> square icon) and tap it.</li>' +
+          '<li>Tap <strong>Add</strong> in the top-right corner. The burgundy <strong>Selah - Bible App</strong> icon is now on your home screen like any normal app!</li>' +
+        '</ol>' +
+        '<div class="install-troubleshoot">' +
+          '<strong>Can’t find “Add to Home Screen”?</strong> Scroll further down inside the Share popup, make sure you are in <strong>Safari</strong> (not Google Chrome or WhatsApp’s preview), and not in Private Browsing mode.' +
+        '</div>'
+      );
+    }
+
     container.innerHTML =
       '<div class="page-header">' +
         '<div>' +
           '<h1 class="page-title">Phone Access, Offline &amp; Sync</h1>' +
-          '<p class="page-subtitle">Read seamlessly on desktop and mobile—online or completely offline.</p>' +
+          '<p class="page-subtitle">Install on iPhone, Android, or PC, read offline, and keep your app up to date.</p>' +
         '</div>' +
         (ui.deferredInstallPrompt
           ? '<button type="button" class="btn btn-primary" id="btn-sync-install">Install Selah - Bible App</button>'
           : '') +
+      '</div>' +
+
+      '<div class="card install-guide-card">' +
+        '<h2 class="card-title">Step-by-Step Install Guide (No App Store Needed)</h2>' +
+        '<p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);">Selah - Bible App installs straight from your browser for free—choose your device below:</p>' +
+        '<div class="install-guide-tabs" role="group" aria-label="Choose device for install instructions">' +
+          '<button type="button" class="install-tab-btn' + (ui.installGuideTab === 'ios' ? ' active' : '') + '" data-install-tab="ios">iPhone / iPad</button>' +
+          '<button type="button" class="install-tab-btn' + (ui.installGuideTab === 'android' ? ' active' : '') + '" data-install-tab="android">Android</button>' +
+          '<button type="button" class="install-tab-btn' + (ui.installGuideTab === 'desktop' ? ' active' : '') + '" data-install-tab="desktop">Windows / Mac</button>' +
+        '</div>' +
+        renderInstallGuideBody(ui.installGuideTab) +
+        '<div class="install-guide-footer">' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-copy-church-invite">Copy WhatsApp Install Guide for Church</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-check-app-updates">Check for App Updates</button>' +
+        '</div>' +
       '</div>' +
 
       '<div class="sync-grid">' +
@@ -3139,6 +3450,59 @@
 
     const installBtn = document.getElementById('btn-sync-install');
     if (installBtn) installBtn.addEventListener('click', triggerPwaInstall);
+    const guideInstallBtn = document.getElementById('btn-guide-install-now');
+    if (guideInstallBtn) guideInstallBtn.addEventListener('click', triggerPwaInstall);
+
+    container.querySelectorAll('[data-install-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        ui.installGuideTab = btn.getAttribute('data-install-tab');
+        renderSyncView();
+      });
+    });
+
+    const copyInviteBtn = document.getElementById('btn-copy-church-invite');
+    if (copyInviteBtn) {
+      copyInviteBtn.addEventListener('click', function () {
+        const msg =
+          'Selah - Bible App (Free 365-Day Bible, Audio Narration, Concordance & Kids Bible Stories Ages 1-10)\n' +
+          'Open here: ' + shareUrl + '\n\n' +
+          'HOW TO INSTALL ON iPHONE:\n' +
+          '1. Tap the link, then tap the Safari compass icon (bottom-right) so it opens in Safari (not inside WhatsApp or Chrome).\n' +
+          '2. Tap the Share button at the bottom (square with arrow pointing up).\n' +
+          '3. Scroll down and tap "Add to Home Screen", then tap "Add".\n\n' +
+          'HOW TO INSTALL ON ANDROID:\n' +
+          '1. Tap the link, then tap the 3 dots (top-right) -> "Open in Chrome".\n' +
+          '2. In Chrome, tap the 3 dots (top-right) -> "Install app" (or "Add to Home screen").\n' +
+          '3. Tap "Install" to add Selah to your home screen!\n\n' +
+          'Tip: Pick your own language (English, French, Romanian, Asante/Akuapem Twi, Ewe) & reading plan on Today. Your progress stays private on your phone!';
+        copyText(msg, 'WhatsApp install guide copied! Paste it into your church chat.');
+      });
+    }
+
+    const checkUpdBtn = document.getElementById('btn-check-app-updates');
+    if (checkUpdBtn) {
+      checkUpdBtn.addEventListener('click', function () {
+        if (ui.updateReady) {
+          window.location.reload();
+          return;
+        }
+        if (ui.swRegistration && typeof ui.swRegistration.update === 'function') {
+          showToast('Checking for Selah updates...');
+          ui.swRegistration.update().then(function () {
+            setTimeout(function () {
+              if (!ui.updateReady) {
+                showToast('You already have the latest version of Selah - Bible App!');
+              }
+            }, 900);
+          }).catch(function () {
+            showToast('Could not check right now — make sure you are connected to the internet.');
+          });
+        } else {
+          showToast('Refreshing Selah - Bible App...');
+          window.location.reload();
+        }
+      });
+    }
 
     const lanSel = document.getElementById('sel-lan-url');
     if (lanSel) {
@@ -3337,10 +3701,14 @@
     if (ui.pickerOrder === 'canonical') books = Data.getBooksCanonical();
     else if (ui.pickerOrder === 'tanakh') books = Data.getBooksTanakh();
 
-    const q = ui.pickerQuery.trim().toLowerCase();
-    const filtered = books.filter(function (b) {
-      return !q || b.name.toLowerCase().indexOf(q) !== -1 || b.abbr.toLowerCase().indexOf(q) !== -1;
-    });
+    const rawQ = ui.pickerQuery.trim();
+    const parsedRef = rawQ ? API.parseScriptureReference(rawQ) : null;
+    let filtered = books;
+    if (rawQ) {
+      const matchedList = API.searchBooks(rawQ, 66);
+      const matchSet = new Set(matchedList.map(function (b) { return b.id; }));
+      filtered = books.filter(function (b) { return matchSet.has(b.id); });
+    }
 
     const ot = filtered.filter(function (b) { return b.testament === 'OT'; });
     const nt = filtered.filter(function (b) { return b.testament === 'NT'; });
@@ -3360,6 +3728,13 @@
     }
 
     let html = '';
+    if (parsedRef) {
+      html +=
+        '<div class="conc-ref-jump-banner" style="margin-bottom:12px;">' +
+          '<div><strong>Direct Jump:</strong> ' + esc(parsedRef.label) + '</div>' +
+          '<button type="button" class="btn btn-success btn-sm" id="btn-picker-jump-ref">Open ' + esc(parsedRef.label) + ' →</button>' +
+        '</div>';
+    }
     if (ot.length > 0) {
       const otTitle = ui.pickerOrder === 'tanakh'
         ? 'Hebrew Bible — Tanakh Order (Torah, Nevi’im, Ketuvim)'
@@ -3370,10 +3745,17 @@
       html += '<div class="drawer-label" style="margin-top:16px;">New Testament</div>' + makeGrid(nt);
     }
     if (!html) {
-      html = '<div class="empty-state">No books match “' + esc(ui.pickerQuery) + '”.</div>';
+      html = '<div class="empty-state">No books match “' + esc(ui.pickerQuery) + '”. Try a book name like <em>Psalms</em>, <em>Romans 8</em>, or <em>John 3:16</em>.</div>';
     }
 
     body.innerHTML = html;
+    const pickerJumpBtn = document.getElementById('btn-picker-jump-ref');
+    if (pickerJumpBtn && parsedRef) {
+      pickerJumpBtn.addEventListener('click', function () {
+        closeBookPicker();
+        openReader(parsedRef.bookId, parsedRef.chapter, parsedRef.verse, null);
+      });
+    }
     body.querySelectorAll('[data-pick-book]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const bId = btn.getAttribute('data-pick-book');
@@ -3559,9 +3941,35 @@
         renderBookPickerBody();
       });
     });
-    document.getElementById('picker-search').addEventListener('input', function (e) {
+    const pickerSearchEl = document.getElementById('picker-search');
+    pickerSearchEl.addEventListener('input', function (e) {
       ui.pickerQuery = e.target.value;
       renderBookPickerBody();
+    });
+    pickerSearchEl.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      const q = ui.pickerQuery.trim();
+      if (!q) return;
+      e.preventDefault();
+      const parsed = API.parseScriptureReference(q);
+      if (parsed) {
+        closeBookPicker();
+        openReader(parsed.bookId, parsed.chapter, parsed.verse, null);
+        return;
+      }
+      const matches = API.searchBooks(q, 1);
+      if (matches.length > 0) {
+        const bk = matches[0];
+        if (bk.chapters === 1) {
+          closeBookPicker();
+          openReader(bk.id, 1, null, null);
+        } else {
+          ui.pickerSelectedBookId = bk.id;
+          ui.pickerQuery = '';
+          pickerSearchEl.value = '';
+          renderBookPickerBody();
+        }
+      }
     });
 
     document.getElementById('btn-close-verse-drawer').addEventListener('click', closeVerseDrawer);
@@ -3777,9 +4185,46 @@
 
     renderCurrentView();
 
+    const updateReloadBtn = document.getElementById('btn-app-update-reload');
+    if (updateReloadBtn) {
+      updateReloadBtn.addEventListener('click', function () { window.location.reload(); });
+    }
+    const updateDismissBtn = document.getElementById('btn-app-update-dismiss');
+    if (updateDismissBtn) {
+      updateDismissBtn.addEventListener('click', function () {
+        const bar = document.getElementById('app-update-bar');
+        if (bar) bar.classList.add('hidden');
+      });
+    }
+
+    function showUpdateReadyBanner() {
+      ui.updateReady = true;
+      const bar = document.getElementById('app-update-bar');
+      if (bar) bar.classList.remove('hidden');
+    }
+
     if (window.isSecureContext && navigator.serviceWorker && typeof navigator.serviceWorker.register === 'function') {
       try {
-        navigator.serviceWorker.register('./sw.js').catch(function () {});
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        navigator.serviceWorker.register('./sw.js').then(function (reg) {
+          ui.swRegistration = reg;
+          if (reg.waiting && hadController) {
+            showUpdateReadyBanner();
+          }
+          reg.addEventListener('updatefound', function () {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', function () {
+              if (newWorker.state === 'installed' && hadController) {
+                showUpdateReadyBanner();
+              }
+            });
+          });
+        }).catch(function () {});
+
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (hadController) showUpdateReadyBanner();
+        });
       } catch (_swErr) {}
     }
 

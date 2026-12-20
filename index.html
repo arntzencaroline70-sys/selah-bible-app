@@ -118,6 +118,14 @@
       </header>
 
       <main class="main-content" id="main-content" tabindex="-1">
+        <!-- App Update Ready Banner (shown when a newer version is installed in the background) -->
+        <div class="app-update-bar hidden" id="app-update-bar" role="status" aria-live="polite">
+          <span>A new version of <strong>Selah - Bible App</strong> is ready!</span>
+          <div class="mini-audio-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-app-update-reload">Update Now</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-app-update-dismiss" aria-label="Dismiss update notice">✕</button>
+          </div>
+        </div>
         <!-- Global Mini Audio Bar (shown when audio is playing/paused while viewing another tab) -->
         <div class="mini-audio-bar hidden" id="mini-audio-bar" role="region" aria-label="Active audio narration">
           <span class="mini-audio-label" id="mini-audio-label">Narrating...</span>
@@ -196,7 +204,7 @@
           <button type="button" class="seg-btn" data-order="canonical">Standard</button>
           <button type="button" class="seg-btn" data-order="tanakh">Tanakh</button>
         </div>
-        <input type="search" id="picker-search" class="text-input" placeholder="Search book (e.g., Psalms, Isaiah, John)...">
+        <input type="search" id="picker-search" class="text-input" placeholder="Type a book or verse (e.g., Psalms, Romans 8, John 3:16, Jean 3:16)...">
       </div>
       <div class="modal-body" id="picker-body"></div>
     </div>

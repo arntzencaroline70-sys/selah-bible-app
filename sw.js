@@ -3,7 +3,7 @@
    Caches the entire app shell for instant offline launches on desktop & phone.
    API routes (/api/*) always bypass the cache so Wi-Fi sync stays fresh.
    ============================================================================ */
-const CACHE_NAME = 'selah-shell-v20';
+const CACHE_NAME = 'selah-shell-v22';
 const APP_SHELL = [
   './',
   './index.html',

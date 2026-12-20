@@ -930,9 +930,9 @@
     }
   }
 
-  // Parse direct references in English, French, or Romanian (e.g., "John 3:16", "Jean 3:16", "Ioan 3:16", "Psalmul 23")
+  // Parse direct references in English, French, or Romanian (e.g., "John 3:16", "1Cor 13", "Jean 3:16", "Ioan 3:16", "Psalmul 23")
   function parseScriptureReference(rawInput) {
-    const s = String(rawInput || '').trim();
+    const s = String(rawInput || '').trim().replace(/^([1-3])([A-Za-z\u00C0-\u024F])/, '$1 $2');
     const m = s.match(/^([1-3]?\s*[^\d:]+?)\s+(\d+)(?::(\d+))?$/);
     if (!m) return null;
     const rawBook = foldDiacritics(m[1]).replace(/\./g, '').replace(/\s+/g, ' ').trim();
@@ -956,7 +956,7 @@
         }
       }
     }
-    if (!matched && rawBook.length >= 3) {
+    if (!matched && rawBook.length >= 2) {
       const aliasKeys = Object.keys(MULTILINGUAL_BOOK_ALIASES);
       for (let a = 0; a < aliasKeys.length; a++) {
         if (aliasKeys[a].startsWith(rawBook)) {
@@ -965,7 +965,7 @@
         }
       }
     }
-    if (!matched && rawBook.length >= 3) {
+    if (!matched && rawBook.length >= 2) {
       for (let i = 0; i < books.length; i++) {
         const b = books[i];
         if (b.name.toLowerCase().startsWith(rawBook) || b.abbr.toLowerCase().startsWith(rawBook)) {
@@ -982,6 +982,59 @@
       verse: vs,
       label: matched.name + ' ' + ch + (vs ? ':' + vs : '')
     };
+  }
+
+  // Search books by English name, abbreviation, or French/Romanian alias
+  function searchBooks(rawInput, limit) {
+    const raw = String(rawInput || '').trim().replace(/^([1-3])([A-Za-z\u00C0-\u024F])/, '$1 $2');
+    const q = foldDiacritics(raw).replace(/\./g, '').replace(/\s+/g, ' ').trim();
+    if (!q) return [];
+
+    // Strip any trailing chapter[:verse] digits when matching book names
+    const bookOnly = q.replace(/\s+\d+(?::\d+)?$/, '').trim();
+    if (!bookOnly) return [];
+
+    const scoreById = Object.create(null);
+    function bump(bookId, score) {
+      if (!scoreById[bookId] || score > scoreById[bookId]) {
+        scoreById[bookId] = score;
+      }
+    }
+
+    const canon = global.BibleData.getBooksCanonical();
+    for (let i = 0; i < canon.length; i++) {
+      const b = canon[i];
+      const name = b.name.toLowerCase();
+      const abbr = b.abbr.toLowerCase();
+      const singular = name.replace(/^psalms$/, 'psalm');
+      if (name === bookOnly || abbr === bookOnly || singular === bookOnly) {
+        bump(b.id, 100);
+      } else if (name.startsWith(bookOnly) || abbr.startsWith(bookOnly) || singular.startsWith(bookOnly)) {
+        bump(b.id, 85);
+      } else if (bookOnly.length >= 2 && (name.indexOf(bookOnly) !== -1 || abbr.indexOf(bookOnly) !== -1)) {
+        bump(b.id, 55);
+      }
+    }
+
+    const aliasKeys = Object.keys(MULTILINGUAL_BOOK_ALIASES);
+    for (let i = 0; i < aliasKeys.length; i++) {
+      const ak = aliasKeys[i];
+      const bId = MULTILINGUAL_BOOK_ALIASES[ak];
+      if (ak === bookOnly) bump(bId, 98);
+      else if (ak.startsWith(bookOnly)) bump(bId, 82);
+      else if (bookOnly.length >= 3 && ak.indexOf(bookOnly) !== -1) bump(bId, 50);
+    }
+
+    const results = Object.keys(scoreById)
+      .map(function (id) { return { book: global.BibleData.BOOK_MAP[id], score: scoreById[id] }; })
+      .filter(function (x) { return Boolean(x.book); })
+      .sort(function (a, b) {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.book.canonOrder - b.book.canonOrder;
+      })
+      .map(function (x) { return x.book; });
+
+    return results.slice(0, limit || 8);
   }
 
   async function searchLocalCache(query, options) {
@@ -1192,6 +1245,7 @@
     searchConcordance: searchConcordance,
     searchLocalCache: searchLocalCache,
     parseScriptureReference: parseScriptureReference,
+    searchBooks: searchBooks,
     getBibleGatewayUrl: getBibleGatewayUrl,
     getYouVersionUrl: getYouVersionUrl,
     getMacArthurIntroUrl: getMacArthurIntroUrl,
