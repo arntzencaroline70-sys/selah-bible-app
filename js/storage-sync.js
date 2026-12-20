@@ -24,6 +24,7 @@
       speechVoiceURI: '',
       autoPlayNext: true,
       kidsAgeGroup: 'growing',
+      uiLang: 'auto',
       updatedAt: 0
     };
   }
@@ -97,6 +98,9 @@
     if (rawSettings.autoPlayNext !== undefined) out.autoPlayNext = Boolean(rawSettings.autoPlayNext);
     if (rawSettings.kidsAgeGroup === 'little' || rawSettings.kidsAgeGroup === 'growing') {
       out.kidsAgeGroup = rawSettings.kidsAgeGroup;
+    }
+    if (rawSettings.uiLang === 'auto' || rawSettings.uiLang === 'en' || rawSettings.uiLang === 'fr' || rawSettings.uiLang === 'ro' || rawSettings.uiLang === 'tw' || rawSettings.uiLang === 'ee') {
+      out.uiLang = rawSettings.uiLang;
     }
     if (rawSettings.updatedAt !== undefined) out.updatedAt = Number(rawSettings.updatedAt) || 0;
     return out;

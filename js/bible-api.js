@@ -204,6 +204,25 @@
   const TRANSLATION_MAP = Object.create(null);
   TRANSLATIONS.forEach(function (t) { TRANSLATION_MAP[t.id] = t; });
 
+  const LANGUAGE_OPTIONS = [
+    { id: 'en', label: 'English', defaultTr: 'WEB', trIds: ['WEB', 'BBE', 'KJV', 'ASV'] },
+    { id: 'fr', label: 'Français', defaultTr: 'FR_LSG', trIds: ['FR_LSG', 'FR_DARBY'] },
+    { id: 'ro', label: 'Română', defaultTr: 'RON_COR', trIds: ['RON_COR', 'RON_BTF'] },
+    { id: 'tw_asa', label: 'Asante Twi', defaultTr: 'TWI_ASA', trIds: ['TWI_ASA'] },
+    { id: 'tw_aka', label: 'Akuapem Twi', defaultTr: 'TWI_AKA', trIds: ['TWI_AKA'] },
+    { id: 'ee', label: 'Éwé', defaultTr: 'EWE', trIds: ['EWE'] },
+    { id: 'he_en', label: 'Hebrew Bible', defaultTr: 'JPS', trIds: ['JPS', 'JPS85'] }
+  ];
+
+  function getLanguageOptionForTranslation(translationId) {
+    for (let i = 0; i < LANGUAGE_OPTIONS.length; i++) {
+      if (LANGUAGE_OPTIONS[i].trIds.indexOf(translationId) !== -1) {
+        return LANGUAGE_OPTIONS[i];
+      }
+    }
+    return LANGUAGE_OPTIONS[0];
+  }
+
   const EXTERNAL_VERSIONS = [
     { code: 'NKJV', name: 'NKJV (BibleGateway)' },
     { code: 'NASB', name: 'NASB (BibleGateway)' },
@@ -814,18 +833,6 @@
     return 'https://www.bible.com/bible/114/' + encodeURIComponent(bookId) + '.' + chapter + '.NKJV';
   }
 
-  // Official Grace to You (John MacArthur Study Bible) book introduction URL (MSB01..MSB66)
-  function getMacArthurIntroUrl(bookId) {
-    const book = global.BibleData.BOOK_MAP[bookId];
-    if (!book || !book.canonOrder) return 'https://www.gty.org/library/bible-introductions';
-    const num = book.canonOrder < 10 ? ('0' + book.canonOrder) : String(book.canonOrder);
-    return 'https://www.gty.org/library/bible-introductions/MSB' + num;
-  }
-
-  function getMacArthurSermonsUrl() {
-    return 'https://www.gty.org/library/sermons-library/scripture';
-  }
-
   function getBlueLetterBibleSearchUrl(query, translationId) {
     const tr = (translationId === 'ASV') ? 'ASV' : 'KJV';
     return 'https://www.blueletterbible.org/search/search.cfm?Criteria=' +
@@ -1236,6 +1243,8 @@
   global.BibleAPI = {
     TRANSLATIONS: TRANSLATIONS,
     TRANSLATION_MAP: TRANSLATION_MAP,
+    LANGUAGE_OPTIONS: LANGUAGE_OPTIONS,
+    getLanguageOptionForTranslation: getLanguageOptionForTranslation,
     EXTERNAL_VERSIONS: EXTERNAL_VERSIONS,
     getChapter: getChapter,
     isChapterCached: isChapterCached,
@@ -1248,8 +1257,6 @@
     searchBooks: searchBooks,
     getBibleGatewayUrl: getBibleGatewayUrl,
     getYouVersionUrl: getYouVersionUrl,
-    getMacArthurIntroUrl: getMacArthurIntroUrl,
-    getMacArthurSermonsUrl: getMacArthurSermonsUrl,
     getBlueLetterBibleSearchUrl: getBlueLetterBibleSearchUrl
   };
 })(window);

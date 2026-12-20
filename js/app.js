@@ -10,6 +10,7 @@
   const Plan = global.ReadingPlan;
   const API = global.BibleAPI;
   const Store = global.StorageSync;
+  const I18n = global.AppI18n;
   const Audio = global.AudioReader;
   const Stories = global.KidsStories;
   const QR = global.QRCodeGen;
@@ -68,6 +69,7 @@
     })(),
     offlineDownloading: false,
     beginnerGuideOpen: false,
+    planOptionsOpen: false,
     kidsFilter: 'all',
     kidsSelectedId: null,
     installGuideTab: (function () {
@@ -118,6 +120,42 @@
     return (typeof color === 'string' && /^#[0-9A-Fa-f]{3,6}$/.test(color)) ? color : '#8B3A2F';
   }
 
+  function getUiLang() {
+    const s = Store.getSettings();
+    return I18n ? I18n.resolveUiLang(s.uiLang, s.translation) : 'en';
+  }
+
+  function tr(key, vars) {
+    return I18n ? I18n.t(getUiLang(), key, vars) : key;
+  }
+
+  function getShareableAppUrl() {
+    if (location && location.protocol === 'https:') {
+      return location.origin + location.pathname;
+    }
+    return (I18n && I18n.PUBLIC_APP_URL) || 'https://arntzencaroline70-sys.github.io/selah-bible-app/';
+  }
+
+  function shareAppLink() {
+    const url = getShareableAppUrl();
+    const title = 'Selah - Bible App';
+    const text = tr('shareAppDesc');
+    if (navigator.share && typeof navigator.share === 'function') {
+      navigator.share({ title: title, text: text, url: url }).catch(function () {});
+    } else {
+      copyText(url, tr('linkCopiedToast'));
+    }
+  }
+
+  function applyStaticI18nToDOM() {
+    const lang = getUiLang();
+    document.documentElement.setAttribute('lang', lang);
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      const k = el.getAttribute('data-i18n');
+      if (k) el.textContent = tr(k);
+    });
+  }
+
   let toastTimer = null;
   function showToast(message) {
     const el = document.getElementById('toast');
@@ -160,6 +198,8 @@
     document.querySelectorAll('[data-theme-set]').forEach(function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-theme-set') === (s.theme || 'parchment'));
     });
+
+    applyStaticI18nToDOM();
   }
 
   function updateSidebarStats() {
@@ -174,7 +214,7 @@
     if (pctEl) pctEl.textContent = Math.round(stats.percent) + '%';
 
     const daysEl = document.getElementById('sidebar-days-label');
-    if (daysEl) daysEl.textContent = stats.completedDays + ' / 365 days';
+    if (daysEl) daysEl.textContent = tr('daysLabel', { done: stats.completedDays });
 
     const chEl = document.getElementById('sidebar-chapters-label');
     if (chEl) {
@@ -183,14 +223,14 @@
       } else if (Plan.includesNt) {
         chEl.textContent = 'OT ' + stats.completedOtChapters + '/' + stats.otTotalChapters + ' • NT ' + stats.completedNtChapters + '/' + stats.ntTotalChapters;
       } else {
-        chEl.textContent = stats.completedOtChapters + ' / ' + stats.otTotalChapters + ' chapters';
+        chEl.textContent = stats.completedOtChapters + ' / ' + stats.otTotalChapters + ' ch.';
       }
     }
 
     const streakEl = document.getElementById('sidebar-streak-label');
     if (streakEl) {
       streakEl.textContent = stats.streak > 0
-        ? stats.streak + '-day streak'
+        ? tr('dayStreak', { n: stats.streak })
         : Plan.activePlanMeta.shortName;
     }
 
@@ -199,10 +239,10 @@
     if (dot && txt) {
       if (Store.isServerAvailable()) {
         dot.className = 'status-dot online';
-        txt.textContent = 'PC Wi-Fi sync active';
+        txt.textContent = tr('syncWifi');
       } else {
         dot.className = 'status-dot local';
-        txt.textContent = 'Saved on this device';
+        txt.textContent = tr('syncLocal');
       }
     }
   }
@@ -226,10 +266,72 @@
     }).join('');
   }
 
-  function buildPlanAndTranslationBarHtml(prefix) {
+  function buildLanguagePickerHtml(prefix, selectedTrId) {
+    const activeLang = API.getLanguageOptionForTranslation(selectedTrId);
+    const settings = Store.getSettings();
+    const activeTrObj = API.TRANSLATION_MAP[selectedTrId];
+    const hasNativeUi = Boolean(activeTrObj && (activeTrObj.lang === 'fr' || activeTrObj.lang === 'ro' || activeTrObj.lang === 'tw' || activeTrObj.lang === 'ee'));
+    const uiForcedEnglish = settings.uiLang === 'en';
+    const pills = API.LANGUAGE_OPTIONS.map(function (opt) {
+      const isAct = opt.id === activeLang.id;
+      return (
+        '<button type="button" class="lang-pill' + (isAct ? ' active' : '') + '" data-lang-pick="' + esc(opt.id) + '" aria-pressed="' + isAct + '">' +
+          esc(opt.label) +
+        '</button>'
+      );
+    }).join('');
+    return (
+      '<div class="lang-picker-block" id="' + esc(prefix) + '-lang-picker">' +
+        '<div class="lang-picker-head">' +
+          '<span class="switcher-label">' + esc(tr('chooseLanguageLabel')) + '</span>' +
+          (hasNativeUi
+            ? '<button type="button" class="lang-ui-toggle" data-toggle-ui-lang="1">' +
+                esc(uiForcedEnglish
+                  ? (I18n ? I18n.t(activeTrObj.lang, 'useTranslatedMenus') : tr('useTranslatedMenus'))
+                  : tr('keepEnglishMenus')) +
+              '</button>'
+            : '') +
+        '</div>' +
+        '<div class="lang-pills-row" role="group" aria-label="Choose Your Bible Language">' + pills + '</div>' +
+      '</div>'
+    );
+  }
+
+  function bindLanguagePicker(prefix, onSelectTr) {
+    const wrap = document.getElementById(prefix + '-lang-picker');
+    if (!wrap) return;
+    const uiToggle = wrap.querySelector('[data-toggle-ui-lang]');
+    if (uiToggle) {
+      uiToggle.addEventListener('click', function () {
+        const cur = Store.getSettings().uiLang;
+        Store.updateSettings({ uiLang: cur === 'en' ? 'auto' : 'en' });
+      });
+    }
+    wrap.querySelectorAll('[data-lang-pick]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const langId = btn.getAttribute('data-lang-pick');
+        const opt = API.LANGUAGE_OPTIONS.find(function (o) { return o.id === langId; });
+        if (!opt) return;
+        const currentTr = Store.getSettings().translation;
+        const targetTr = opt.trIds.indexOf(currentTr) !== -1 ? currentTr : opt.defaultTr;
+        if (typeof onSelectTr === 'function') {
+          onSelectTr(targetTr, opt);
+        } else {
+          Store.updateSettings({ translation: targetTr, uiLang: 'auto', defaultsConfirmed: true });
+          const trObj = API.TRANSLATION_MAP[targetTr];
+          const suffix = (trObj && trObj.shortName !== opt.label) ? (' (' + trObj.shortName + ')') : '';
+          showToast(opt.label + suffix + ' ✓');
+          refreshCacheCount();
+        }
+      });
+    });
+  }
+
+  function buildPlanAndTranslationBarHtml(prefix, compactMode) {
     const settings = Store.getSettings();
     const activeMeta = Plan.activePlanMeta;
     const activeTr = API.TRANSLATION_MAP[settings.translation] || API.TRANSLATIONS[0];
+    const showDropdowns = !compactMode || ui.planOptionsOpen;
 
     const planOpts = Plan.PLAN_DEFINITIONS.map(function (p) {
       return '<option value="' + esc(p.id) + '"' + (p.id === activeMeta.id ? ' selected' : '') + '>' + esc(p.name) + '</option>';
@@ -238,24 +340,42 @@
     const trOpts = buildTranslationOptionsHtml(settings.translation);
 
     return (
-      '<div class="plan-switcher-bar">' +
-        '<div class="switcher-field">' +
-          '<label class="switcher-label" for="' + prefix + '-plan-select">My Default Reading Plan (Jan 1 – Dec 31)</label>' +
-          '<select class="select-input select-compact" id="' + prefix + '-plan-select" style="width:100%;">' + planOpts + '</select>' +
-        '</div>' +
-        '<div class="switcher-field">' +
-          '<label class="switcher-label" for="' + prefix + '-tr-select">My Default Bible Translation</label>' +
-          '<select class="select-input select-compact" id="' + prefix + '-tr-select" style="width:100%;">' + trOpts + '</select>' +
-        '</div>' +
+      '<div class="plan-switcher-bar' + (compactMode && !showDropdowns ? ' is-compact' : '') + '">' +
+        buildLanguagePickerHtml(prefix, settings.translation) +
+        (showDropdowns
+          ? '<div class="switcher-field">' +
+              '<label class="switcher-label" for="' + prefix + '-tr-select">' + esc(tr('bibleVersionLabel')) + '</label>' +
+              '<select class="select-input select-compact" id="' + prefix + '-tr-select" style="width:100%;">' + trOpts + '</select>' +
+            '</div>' +
+            '<div class="switcher-field">' +
+              '<label class="switcher-label" for="' + prefix + '-plan-select">' + esc(tr('readingPlanLabel')) + '</label>' +
+              '<select class="select-input select-compact" id="' + prefix + '-plan-select" style="width:100%;">' + planOpts + '</select>' +
+            '</div>'
+          : '') +
         '<div class="switcher-desc">' +
-          '<span><strong>Plan:</strong> ' + esc(activeMeta.description) + ' <span style="color:var(--ink-muted);">(' + esc(activeTr.description) + ')</span></span>' +
-          '<span class="default-saved-badge">✓ Saved as your default</span>' +
+          '<span><strong>' + esc(activeTr.shortName) + '</strong> • ' + esc(activeMeta.shortName) + (showDropdowns ? (' — <span style="color:var(--ink-muted);">' + esc(activeMeta.description) + '</span>') : '') + '</span>' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+            '<span class="default-saved-badge">' + esc(tr('savedDefaultBadge')) + '</span>' +
+            (compactMode
+              ? '<button type="button" class="btn btn-secondary btn-sm" id="' + prefix + '-toggle-plan-opts">' + esc(showDropdowns ? tr('doneBtn') : tr('changeVersionPlan')) + '</button>'
+              : '') +
+          '</div>' +
         '</div>' +
       '</div>'
     );
   }
 
   function bindPlanAndTranslationBar(prefix) {
+    bindLanguagePicker(prefix);
+
+    const toggleOptsBtn = document.getElementById(prefix + '-toggle-plan-opts');
+    if (toggleOptsBtn) {
+      toggleOptsBtn.addEventListener('click', function () {
+        ui.planOptionsOpen = !ui.planOptionsOpen;
+        renderCurrentView();
+      });
+    }
+
     const planSel = document.getElementById(prefix + '-plan-select');
     if (planSel) {
       planSel.addEventListener('change', function (e) {
@@ -284,8 +404,8 @@
       '<div class="quick-jump-wrap" id="' + prefix + '-jump-wrap">' +
         '<form class="quick-jump-form" id="' + prefix + '-jump-form" autocomplete="off">' +
           '<svg class="quick-jump-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>' +
-          '<input type="search" class="quick-jump-input" id="' + prefix + '-jump-input" aria-label="Find a Bible book, chapter, or verse" placeholder="Go to any book or verse (e.g., Psalms, Romans 8, John 3:16, Jean 3:16)...">' +
-          '<button type="submit" class="btn btn-primary btn-sm">Go</button>' +
+          '<input type="search" class="quick-jump-input" id="' + prefix + '-jump-input" aria-label="Find a Bible book, chapter, or verse" placeholder="' + esc(tr('quickFindPlaceholder')) + '">' +
+          '<button type="submit" class="btn btn-primary btn-sm">' + esc(tr('goBtn')) + '</button>' +
         '</form>' +
         '<div class="quick-jump-dropdown hidden" id="' + prefix + '-jump-dropdown" role="listbox" aria-label="Matching Bible books and verses"></div>' +
       '</div>'
@@ -319,10 +439,10 @@
         rows.push(
           '<div class="quick-jump-item is-featured" data-qj-ref="' + esc(exactRef.bookId) + ':' + exactRef.chapter + ':' + (exactRef.verse || '') + '" role="option">' +
             '<div class="quick-jump-item-main">' +
-              '<span class="quick-jump-book-name">Open ' + esc(exactRef.label) + '</span>' +
-              '<span class="quick-jump-book-meta">Direct Scripture Jump</span>' +
+              '<span class="quick-jump-book-name">' + esc(exactRef.label) + '</span>' +
+              '<span class="quick-jump-book-meta">' + esc(tr('directJump')) + '</span>' +
             '</div>' +
-            '<span class="btn btn-success btn-sm">Read →</span>' +
+            '<span class="btn btn-success btn-sm">' + esc(tr('readArrow')) + '</span>' +
           '</div>'
         );
       }
@@ -339,9 +459,9 @@
             '</div>' +
             '<div class="quick-jump-item-actions">' +
               (b.chapters > 1
-                ? '<button type="button" class="btn btn-secondary btn-sm" data-qj-pick="' + esc(b.id) + '">Pick Chapter</button>'
+                ? '<button type="button" class="btn btn-secondary btn-sm" data-qj-pick="' + esc(b.id) + '">' + esc(tr('pickChapter')) + '</button>'
                 : '') +
-              '<button type="button" class="btn btn-secondary btn-sm" data-qj-read1="' + esc(b.id) + '">Read' + (b.chapters > 1 ? ' Ch. 1' : '') + ' →</button>' +
+              '<button type="button" class="btn btn-secondary btn-sm" data-qj-read1="' + esc(b.id) + '">' + esc(b.chapters > 1 ? tr('readCh1') : tr('readArrow')) + '</button>' +
             '</div>' +
           '</div>'
         );
@@ -351,10 +471,10 @@
         rows.push(
           '<div class="quick-jump-item" data-qj-conc="' + esc(q) + '" role="option">' +
             '<div class="quick-jump-item-main">' +
-              '<span style="font-size:13.5px;font-weight:650;color:var(--accent);">Search Concordance for “' + esc(q) + '”</span>' +
-              '<span class="quick-jump-book-meta">All 66 books</span>' +
+              '<span style="font-size:13.5px;font-weight:650;color:var(--accent);">' + esc(tr('searchConcordanceFor', { q: q })) + '</span>' +
+              '<span class="quick-jump-book-meta">' + esc(tr('all66Books')) + '</span>' +
             '</div>' +
-            '<span class="btn btn-secondary btn-sm">Search →</span>' +
+            '<span class="btn btn-secondary btn-sm">' + esc(tr('navSearchShort')) + ' →</span>' +
           '</div>'
         );
       }
@@ -462,16 +582,6 @@
         runConcordanceSearch(q, false);
       }
     });
-
-    document.addEventListener('click', function onOutsideClick(e) {
-      if (!document.body.contains(wrap)) {
-        document.removeEventListener('click', onOutsideClick);
-        return;
-      }
-      if (!wrap.contains(e.target)) {
-        hideDropdown();
-      }
-    });
   }
 
   function getAdjacentChapter(bookId, chapter, delta) {
@@ -518,13 +628,13 @@
 
     const titles = {
       today: 'Selah - Bible App',
-      reader: 'Bible Reader',
-      plan: '365-Day Plan',
-      timeline: 'Books & Order',
-      concordance: 'Concordance',
-      kids: 'Kids Stories',
-      notes: 'Notes & Saved',
-      sync: 'Phone & Offline'
+      reader: tr('navReader'),
+      plan: tr('navPlan'),
+      timeline: tr('navTimeline'),
+      concordance: tr('navConcordance'),
+      kids: tr('navKidsShort'),
+      notes: tr('navNotes'),
+      sync: tr('navSync')
     };
     const mTitle = document.getElementById('mobile-header-title');
     if (mTitle) mTitle.textContent = titles[viewName] || 'Selah - Bible App';
@@ -659,7 +769,7 @@
               '<div class="chapter-check-sub">' + esc(sub) + '</div>' +
             '</div>' +
           '</div>' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-read-unit="' + esc(unit.id) + '">Read</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-read-unit="' + esc(unit.id) + '">' + esc(tr('readBtn')) + '</button>' +
         '</div>'
       );
     }
@@ -705,14 +815,6 @@
       ? (day.otReference + '; ' + day.ntReference)
       : (day.otReference || day.ntReference);
     const firstCh = day.chapters[0];
-    const studyPills = [];
-    if (day.hasOt && otBook) {
-      studyPills.push('<a class="ext-link-pill ext-link-pill-featured" href="' + esc(API.getMacArthurIntroUrl(otBook.id)) + '" target="_blank" rel="noopener noreferrer">MacArthur Intro: ' + esc(otBook.abbr) + ' ↗</a>');
-    }
-    if (day.hasNt && ntBook && (!otBook || ntBook.id !== otBook.id)) {
-      studyPills.push('<a class="ext-link-pill ext-link-pill-featured" href="' + esc(API.getMacArthurIntroUrl(ntBook.id)) + '" target="_blank" rel="noopener noreferrer">MacArthur Intro: ' + esc(ntBook.abbr) + ' ↗</a>');
-    }
-    studyPills.push('<a class="ext-link-pill ext-link-pill-featured" href="' + esc(API.getMacArthurSermonsUrl()) + '" target="_blank" rel="noopener noreferrer">MacArthur Sermons (GTY) ↗</a>');
 
     const transPills = API.EXTERNAL_VERSIONS.map(function (v) {
       const url = API.getBibleGatewayUrl(combinedQuery, v.code);
@@ -751,29 +853,30 @@
       topSetupOrSwitcherHtml =
         '<div class="setup-defaults-card">' +
           '<div class="setup-defaults-head">' +
-            '<h2 class="setup-defaults-title">Welcome! Choose Your Personal Defaults</h2>' +
-            '<p class="setup-defaults-sub">Pick the Reading Plan and Bible Translation you prefer—saved privately on your device so Selah - Bible App opens your way every day. You can change them anytime.</p>' +
+            '<h2 class="setup-defaults-title">' + esc(tr('welcomeTitle')) + '</h2>' +
+            '<p class="setup-defaults-sub">' + esc(tr('welcomeSub')) + '</p>' +
           '</div>' +
-          '<div class="setup-defaults-grid">' +
+          buildLanguagePickerHtml('setup', settings.translation) +
+          '<div class="setup-defaults-grid" style="margin-top:12px;">' +
             '<div class="switcher-field">' +
-              '<label class="switcher-label" for="setup-plan-select">My Default Reading Plan</label>' +
-              '<select class="select-input select-compact" id="setup-plan-select" style="width:100%;">' + planOpts + '</select>' +
+              '<label class="switcher-label" for="setup-tr-select">' + esc(tr('bibleVersionLabel')) + '</label>' +
+              '<select class="select-input select-compact" id="setup-tr-select" style="width:100%;">' + trOpts + '</select>' +
             '</div>' +
             '<div class="switcher-field">' +
-              '<label class="switcher-label" for="setup-tr-select">My Default Bible Translation</label>' +
-              '<select class="select-input select-compact" id="setup-tr-select" style="width:100%;">' + trOpts + '</select>' +
+              '<label class="switcher-label" for="setup-plan-select">' + esc(tr('readingPlanLabel')) + '</label>' +
+              '<select class="select-input select-compact" id="setup-plan-select" style="width:100%;">' + planOpts + '</select>' +
             '</div>' +
           '</div>' +
           '<div class="setup-defaults-footer">' +
-            '<span style="font-size:12.5px;color:var(--ink-muted);">Tip: Tap any verse while reading to highlight, listen, bookmark, or save a note.</span>' +
+            '<span style="font-size:12.5px;color:var(--ink-muted);">' + esc(tr('tapVerseHint')) + '</span>' +
             '<div class="welcome-card-actions">' +
-              (day.dayNumber !== 1 ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-welcome-jan1">Preview Jan 1</button>' : '') +
-              '<button type="button" class="btn btn-primary btn-sm" id="btn-save-defaults">Save My Defaults</button>' +
+              (day.dayNumber !== 1 ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-welcome-jan1">Jan 1</button>' : '') +
+              '<button type="button" class="btn btn-primary btn-sm" id="btn-save-defaults">' + esc(tr('saveDefaultsBtn')) + '</button>' +
             '</div>' +
           '</div>' +
         '</div>';
     } else {
-      topSetupOrSwitcherHtml = buildPlanAndTranslationBarHtml('today');
+      topSetupOrSwitcherHtml = buildPlanAndTranslationBarHtml('today', true);
     }
 
     let catchupHtml = '';
@@ -825,12 +928,13 @@
     const familyStripHtml =
       '<div class="today-family-strip">' +
         '<div class="today-family-strip-label">' +
-          '<strong>For Young Christians &amp; Families:</strong> Gentle 1-chapter Starter plan, Quick Bible Guide &amp; 26 Kids Stories (Ages 1–10).' +
+          '<strong>' + esc(tr('familyStripTitle')) + '</strong> ' + esc(tr('familyStripBody')) +
         '</div>' +
         '<div class="today-family-strip-actions">' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-beginner-guide">' + (ui.beginnerGuideOpen ? 'Hide Bible Guide' : 'New to the Bible?') + '</button>' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-kids-from-today">Kids Stories (' + kidsReadCount + '/26) →</button>' +
-          (!isStandaloneApp ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-install-from-today">Install on Phone</button>' : '') +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-beginner-guide">' + esc(ui.beginnerGuideOpen ? tr('hideBibleGuideBtn') : tr('newToBibleBtn')) + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-kids-from-today">' + esc(tr('kidsStoriesCountBtn', { done: kidsReadCount })) + '</button>' +
+          (!isStandaloneApp ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-install-from-today">' + esc(tr('installOnPhoneBtn')) + '</button>' : '') +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-share-from-today">' + esc(tr('shareAppBtn')) + '</button>' +
         '</div>' +
       '</div>';
 
@@ -872,21 +976,19 @@
     const html =
       '<div class="page-header">' +
         '<div>' +
-          '<h1 class="page-title">' + (isActuallyToday ? 'Today’s Reading' : (day.isLeapDay ? 'Leap Day Reflection' : esc(day.longDate) + ' Reading')) + '</h1>' +
+          '<h1 class="page-title">' + (isActuallyToday ? esc(tr('todayHeading')) : (day.isLeapDay ? 'Leap Day Reflection' : esc(day.longDate) + ' ' + esc(tr('dayReadingSuffix')))) + '</h1>' +
           '<p class="page-subtitle">' + esc(realTodayLabel) + ' • ' + esc(planMeta.name) + '</p>' +
         '</div>' +
         '<div class="day-stepper">' +
           '<button type="button" class="icon-btn" id="btn-prev-day" title="Previous Day" aria-label="Previous Day" ' + (!day.isLeapDay && day.dayNumber <= 1 ? 'disabled' : '') + '>‹</button>' +
           (day.dayNumber !== 1 ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-jump-jan1">Jan 1</button>' : '') +
-          (!isActuallyToday ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-jump-today">Today</button>' : '') +
+          (!isActuallyToday ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-jump-today">' + esc(tr('navToday')) + '</button>' : '') +
           '<button type="button" class="icon-btn" id="btn-next-day" title="Next Day" aria-label="Next Day" ' + (!day.isLeapDay && day.dayNumber >= 365 ? 'disabled' : '') + '>›</button>' +
         '</div>' +
       '</div>' +
 
       buildQuickJumpBarHtml('today') +
       topSetupOrSwitcherHtml +
-      familyStripHtml +
-      beginnerGuideHtml +
 
       '<div class="today-hero">' +
         '<div class="today-hero-accent" style="background:' + esc(accentColor) + '"></div>' +
@@ -894,24 +996,24 @@
           '<div class="today-date-eyebrow">' +
             (day.isLeapDay
               ? 'February 29 • Bonus Leap Day'
-              : esc(day.longDate) + ' • Day ' + day.dayNumber + ' of 365 • ' + esc(planMeta.shortName)) +
+              : esc(day.longDate) + ' • Day ' + day.dayNumber + ' / 365 • ' + esc(planMeta.shortName)) +
           '</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
-            '<span class="pill pill-soft">~' + day.estimatedMinutes + ' min total</span>' +
-            (dayComplete ? '<span class="pill pill-done">✓ Completed</span>' : '') +
+            '<span class="pill pill-soft">' + esc(tr('minTotal', { m: day.estimatedMinutes })) + '</span>' +
+            (dayComplete ? '<span class="pill pill-done">' + esc(tr('completedPill')) + '</span>' : '') +
           '</div>' +
         '</div>' +
 
         '<div class="today-quick-cta-row">' +
           '<button type="button" class="btn btn-primary" id="btn-start-today-reading">' +
-            (counts.done > 0 && !dayComplete ? 'Continue Reading (' + esc(trObj.shortName) + ') →' : 'Read Today’s Passages (' + esc(trObj.shortName) + ') →') +
+            esc(counts.done > 0 && !dayComplete ? tr('continueReading', { tr: trObj.shortName }) : tr('readTodaysPassages', { tr: trObj.shortName })) +
           '</button>' +
           (Audio && Audio.isSupported()
-            ? '<button type="button" class="btn btn-secondary" id="btn-listen-today">Listen Today</button>'
+            ? '<button type="button" class="btn btn-secondary" id="btn-listen-today">' + esc(tr('listenToday')) + '</button>'
             : '') +
           (!day.isLeapDay
             ? '<button type="button" class="btn ' + (dayComplete ? 'btn-success' : 'btn-secondary') + '" id="btn-toggle-day-complete">' +
-                (dayComplete ? '✓ Day Marked Complete' : 'Mark Entire Day Complete') +
+                esc(dayComplete ? tr('dayMarkedComplete') : tr('markDayComplete')) +
               '</button>'
             : '') +
         '</div>' +
@@ -921,49 +1023,52 @@
 
         '<div class="external-links-bar">' +
           '<div class="ext-links-row">' +
-            '<span class="ext-links-label">Study Resources:</span>' +
-            studyPills.join('') +
-          '</div>' +
-          '<div class="ext-links-row">' +
-            '<span class="ext-links-label">Other Translations:</span>' +
+            '<span class="ext-links-label">' + esc(tr('otherTranslations')) + '</span>' +
             transPills +
           '</div>' +
         '</div>' +
       '</div>' +
 
+      familyStripHtml +
+      beginnerGuideHtml +
       catchupHtml +
 
       '<div class="stats-grid">' +
         '<div class="stat-card">' +
-          '<div class="stat-label">Plan Progress</div>' +
+          '<div class="stat-label">' + esc(tr('statPlanProgress')) + '</div>' +
           '<div class="stat-value">' + stats.percent.toFixed(1) + '%</div>' +
           '<div class="stat-sub">' + esc(progressSub) + '</div>' +
         '</div>' +
         '<div class="stat-card">' +
-          '<div class="stat-label">Days Finished</div>' +
+          '<div class="stat-label">' + esc(tr('statDaysFinished')) + '</div>' +
           '<div class="stat-value">' + stats.completedDays + ' / 365</div>' +
           '<div class="stat-sub">' + esc(planMeta.shortName) + '</div>' +
         '</div>' +
         '<div class="stat-card">' +
-          '<div class="stat-label">Current Streak</div>' +
-          '<div class="stat-value">' + stats.streak + ' day' + (stats.streak === 1 ? '' : 's') + '</div>' +
-          '<div class="stat-sub">' + (stats.streak > 0 ? 'Keep going strong' : 'Finish today to start') + '</div>' +
+          '<div class="stat-label">' + esc(tr('statCurrentStreak')) + '</div>' +
+          '<div class="stat-value">' + stats.streak + '</div>' +
+          '<div class="stat-sub">' + esc(stats.streak > 0 ? tr('dayStreak', { n: stats.streak }) : tr('startYourStreak')) + '</div>' +
         '</div>' +
         '<div class="stat-card">' +
-          '<div class="stat-label">Reading Pace</div>' +
+          '<div class="stat-label">' + esc(tr('statReadingPace')) + '</div>' +
           '<div class="stat-value">' + esc(paceTitle) + '</div>' +
           '<div class="stat-sub">' + esc(paceSub) + '</div>' +
         '</div>' +
       '</div>' +
 
       (upcomingCards.length > 0
-        ? '<h3 style="margin:24px 0 10px;font-family:var(--font-serif);font-size:18px;">Coming Up Next</h3>' +
+        ? '<h3 style="margin:24px 0 10px;font-family:var(--font-serif);font-size:18px;">' + esc(tr('comingUpNext')) + '</h3>' +
           '<div class="upcoming-list">' + upcomingCards.join('') + '</div>'
         : '');
 
     container.innerHTML = html;
     bindQuickJumpBar('today');
     if (showFirstRunSetup) {
+      bindLanguagePicker('setup', function (targetTr, opt) {
+        Store.updateSettings({ translation: targetTr });
+        showToast('Language: ' + opt.label);
+        refreshCacheCount();
+      });
       const setupPlanSel = document.getElementById('setup-plan-select');
       const setupTrSel = document.getElementById('setup-tr-select');
       if (setupPlanSel) {
@@ -1021,6 +1126,10 @@
         refreshCacheCount();
         Store.fetchServerInfo().then(function () { renderSyncView(); });
       });
+    }
+    const shareFromToday = document.getElementById('btn-share-from-today');
+    if (shareFromToday) {
+      shareFromToday.addEventListener('click', shareAppLink);
     }
     const guideStarterBtn = document.getElementById('btn-guide-use-starter');
     if (guideStarterBtn) {
@@ -1428,7 +1537,7 @@
 
     const topBtn = document.getElementById('btn-toggle-audio');
     if (topBtn) {
-      topBtn.textContent = snap.playing ? '⏸ Pause' : 'Listen';
+      topBtn.textContent = snap.playing ? tr('readerPause') : tr('readerListen');
       topBtn.classList.toggle('btn-primary', snap.playing);
       topBtn.classList.toggle('btn-secondary', !snap.playing);
     }
@@ -1586,6 +1695,7 @@
 
     const settingsPanelHtml = ui.readerSettingsOpen ? (
       '<div class="reader-settings-panel">' +
+        buildLanguagePickerHtml('reader', settings.translation) +
         '<div class="setting-inline">' +
           '<span>Text Size</span>' +
           '<button type="button" class="btn btn-secondary btn-sm" id="btn-font-dec" aria-label="Decrease text size">A−</button>' +
@@ -1600,9 +1710,9 @@
         '</label>' +
         '<div class="setting-inline">' +
           '<span>Theme</span>' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-reader-theme="parchment">Light</button>' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-reader-theme="sepia">Sepia</button>' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-reader-theme="night">Night</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-reader-theme="parchment">' + esc(tr('themeLight')) + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-reader-theme="sepia">' + esc(tr('themeSepia')) + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-reader-theme="night">' + esc(tr('themeNight')) + '</button>' +
         '</div>' +
       '</div>'
     ) : '';
@@ -1652,22 +1762,21 @@
         '<div class="scripture-body" id="scripture-body">' +
           renderScriptureBlocks(ui.readerChapterData, activeUnit) +
         '</div>' +
-        '<p style="margin-top:20px;font-size:12px;color:var(--ink-muted);text-align:center;">Tap any verse to highlight, bookmark, copy, or add a study note.</p>' +
+        '<p style="margin-top:20px;font-size:12px;color:var(--ink-muted);text-align:center;">' + esc(tr('tapVerseHint')) + '</p>' +
         '<div class="reflect-card">' +
           '<div class="reflect-card-head">' +
-            '<h3 class="reflect-card-title">Pause &amp; Reflect</h3>' +
-            '<button type="button" class="btn btn-secondary btn-sm" id="btn-reflect-note">Write a Reflection / Prayer Note</button>' +
+            '<h3 class="reflect-card-title">' + esc(tr('pauseReflectTitle')) + '</h3>' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="btn-reflect-note">' + esc(tr('writeReflectNoteBtn')) + '</button>' +
           '</div>' +
           '<ol class="reflect-list">' +
-            '<li>What does this passage show me about God’s character, goodness, or love?</li>' +
-            '<li>Is there a promise to trust, a gentle warning, or one step I can live out today?</li>' +
-            '<li>Take a quiet moment to thank God or ask for His help in prayer.</li>' +
+            '<li>' + esc(tr('reflectQ1')) + '</li>' +
+            '<li>' + esc(tr('reflectQ2')) + '</li>' +
+            '<li>' + esc(tr('reflectQ3')) + '</li>' +
           '</ol>' +
         '</div>';
     }
 
     const bgChapUrl = API.getBibleGatewayUrl(headingTitle, 'NKJV');
-    const gtyIntroUrl = API.getMacArthurIntroUrl(book.id);
     const audioSnap = Audio && Audio.isSupported() ? Audio.getSnapshot() : { supported: false, panelOpen: false, playing: false, paused: false };
 
     container.innerHTML =
@@ -1678,12 +1787,12 @@
             '<span style="font-size:12px;color:var(--ink-muted)">▾</span>' +
           '</button>' +
           '<div class="reader-controls-group">' +
-            '<select class="select-input select-compact" id="sel-translation" aria-label="Bible Translation">' + trOptions + '</select>' +
+            '<select class="select-input select-compact" id="sel-translation" aria-label="Language and Bible Version">' + trOptions + '</select>' +
             (audioSnap.supported
-              ? '<button type="button" class="btn ' + (audioSnap.playing ? 'btn-primary' : 'btn-secondary') + ' btn-sm" id="btn-toggle-audio" title="Listen to Audio Narration">' + (audioSnap.playing ? '⏸ Pause' : 'Listen') + '</button>'
+              ? '<button type="button" class="btn ' + (audioSnap.playing ? 'btn-primary' : 'btn-secondary') + ' btn-sm" id="btn-toggle-audio" title="Listen to Audio Narration">' + esc(audioSnap.playing ? tr('readerPause') : tr('readerListen')) + '</button>'
               : '') +
-            '<button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-aa" title="Text & Reading Settings">Aa</button>' +
-            '<button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-focus" title="Distraction-Free Focus Mode">' + (isFocus ? 'Exit Focus' : 'Focus') + '</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-aa" title="Language, Text Size &amp; Reading Colors">' + esc(tr('readerTextBtn')) + '</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-focus" title="Distraction-Free Focus Mode">' + esc(isFocus ? tr('readerExitFocus') : tr('readerFocus')) + '</button>' +
           '</div>' +
         '</div>' +
         dayTabsHtml +
@@ -1697,8 +1806,7 @@
           '<h1 class="scripture-title">' + esc(headingTitle) + '</h1>' +
           '<div class="scripture-meta-row">' +
             '<span class="meta-chip">' + esc(shownTr.name) + '</span>' +
-            '<span class="meta-chip">' + (ui.readerFromCache ? 'Available Offline ✓' : 'Cached for Offline ✓') + '</span>' +
-            '<a class="meta-chip" href="' + esc(gtyIntroUrl) + '" target="_blank" rel="noopener noreferrer">MacArthur Study Intro ↗</a>' +
+            '<span class="meta-chip">' + esc(tr('savedOfflineChip')) + '</span>' +
             '<a class="meta-chip" href="' + esc(bgChapUrl) + '" target="_blank" rel="noopener noreferrer">NKJV / NASB ↗</a>' +
           '</div>' +
         '</header>' +
@@ -1710,7 +1818,7 @@
             ? '<button type="button" class="btn btn-secondary" id="btn-prev-chapter">' + esc(prevAction.label) + '</button>'
             : '<span></span>') +
           '<button type="button" class="btn ' + (isRead ? 'btn-success' : 'btn-primary') + '" id="btn-mark-chapter-read">' +
-            (isRead ? '✓ Passage Read' : 'Mark Passage Read') +
+            esc(isRead ? tr('passageReadDone') : tr('markPassageRead')) +
           '</button>' +
           (nextAction
             ? '<button type="button" class="btn ' + (nextAction.type === 'finishBible' ? 'btn-success' : 'btn-secondary') + '" id="btn-next-chapter">' + esc(nextAction.label) + '</button>'
@@ -1823,6 +1931,12 @@
     }
 
     if (ui.readerSettingsOpen) {
+      bindLanguagePicker('reader', function (targetTr, opt) {
+        if (Audio && Audio.isSupported()) Audio.stop(true);
+        Store.updateSettings({ translation: targetTr, uiLang: 'auto', defaultsConfirmed: true });
+        showToast(opt.label + ' ✓');
+        loadReaderChapter();
+      });
       document.getElementById('btn-font-dec').addEventListener('click', function () {
         Store.updateSettings({ fontSize: Math.max(15, settings.fontSize - 1) });
       });
@@ -2025,7 +2139,7 @@
                   (counts.done > 0 && !done ? '<span>• ' + counts.done + '/' + counts.total + ' read</span>' : '') +
                 '</div>' +
               '</div>' +
-              '<button type="button" class="btn btn-secondary btn-sm plan-read-btn" data-plan-read="' + d.dayNumber + '">Read</button>' +
+              '<button type="button" class="btn btn-secondary btn-sm plan-read-btn" data-plan-read="' + d.dayNumber + '">' + esc(tr('readBtn')) + '</button>' +
             '</div>'
           );
         }).join('');
@@ -2033,12 +2147,12 @@
     container.innerHTML =
       '<div class="page-header">' +
         '<div>' +
-          '<h1 class="page-title">365-Day Reading Plan</h1>' +
-          '<p class="page-subtitle">' + esc(planMeta.name) + ' • Switch plans anytime without losing completed chapters</p>' +
+          '<h1 class="page-title">' + esc(tr('planTitle')) + '</h1>' +
+          '<p class="page-subtitle">' + esc(planMeta.name) + ' • ' + esc(tr('planSub')) + '</p>' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="btn-plan-jump-today">Jump to Today</button>' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="btn-plan-print">Print Plan</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-plan-jump-today">' + esc(tr('jumpToToday')) + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-plan-print">' + esc(tr('printPlan')) + '</button>' +
         '</div>' +
       '</div>' +
 
@@ -2047,12 +2161,12 @@
       '<div class="month-pills">' + monthPills.join('') + '</div>' +
 
       '<div class="plan-filters-bar">' +
-        '<input type="search" id="plan-search-input" class="text-input" value="' + esc(ui.planQuery) + '" placeholder="Search book, date, or era...">' +
-        '<button type="button" class="btn ' + (ui.planMonth === 0 ? 'btn-primary' : 'btn-secondary') + ' btn-sm" data-month="0">All 365 Days</button>' +
+        '<input type="search" id="plan-search-input" class="text-input" value="' + esc(ui.planQuery) + '" placeholder="' + esc(tr('quickFindPlaceholder')) + '">' +
+        '<button type="button" class="btn ' + (ui.planMonth === 0 ? 'btn-primary' : 'btn-secondary') + ' btn-sm" data-month="0">' + esc(tr('all365Days')) + '</button>' +
         '<select id="plan-filter-select" class="select-input select-compact" aria-label="Filter Plan Days">' +
-          '<option value="all"' + (ui.planFilter === 'all' ? ' selected' : '') + '>All Days</option>' +
-          '<option value="unread"' + (ui.planFilter === 'unread' ? ' selected' : '') + '>Unread Only</option>' +
-          '<option value="done"' + (ui.planFilter === 'done' ? ' selected' : '') + '>Completed Only</option>' +
+          '<option value="all"' + (ui.planFilter === 'all' ? ' selected' : '') + '>' + esc(tr('allDaysOpt')) + '</option>' +
+          '<option value="unread"' + (ui.planFilter === 'unread' ? ' selected' : '') + '>' + esc(tr('unreadOnlyOpt')) + '</option>' +
+          '<option value="done"' + (ui.planFilter === 'done' ? ' selected' : '') + '>' + esc(tr('completedOnlyOpt')) + '</option>' +
         '</select>' +
       '</div>' +
 
@@ -2518,7 +2632,7 @@
       bodyHtml =
         recentHtml +
         '<div class="card">' +
-          '<h2 class="card-title">Popular Concordance Words &amp; Topics</h2>' +
+          '<h2 class="card-title">' + esc(tr('popularTopicsTitle')) + '</h2>' +
           '<p style="margin:0 0 8px;font-size:13.5px;color:var(--ink-secondary);">Tap any word below—or type any word, phrase, or verse reference above (like ' + sampleHint + ') to search all 66 books.</p>' +
           '<div class="conc-topic-grid">' +
             topics.map(function (t) {
@@ -2538,27 +2652,27 @@
     container.innerHTML =
       '<div class="page-header">' +
         '<div>' +
-          '<h1 class="page-title">Bible Concordance</h1>' +
-          '<p class="page-subtitle">Search any word, phrase, topic, or verse across all 66 books and jump straight into the Bible Reader</p>' +
+          '<h1 class="page-title">' + esc(tr('concordanceTitle')) + '</h1>' +
+          '<p class="page-subtitle">' + esc(tr('concordanceSub')) + '</p>' +
         '</div>' +
       '</div>' +
 
       '<form class="conc-search-card" id="conc-search-form">' +
         '<div class="conc-search-row">' +
           '<input type="search" id="conc-search-input" class="text-input" value="' + esc(ui.concQuery) + '" placeholder="' + esc(searchPlaceholder) + '">' +
-          '<button type="submit" class="btn btn-primary" id="btn-conc-submit">Search Bible</button>' +
+          '<button type="submit" class="btn btn-primary" id="btn-conc-submit">' + esc(tr('searchBibleBtn')) + '</button>' +
         '</div>' +
         '<div class="conc-filters-row">' +
           '<select id="conc-scope-select" class="select-input select-compact" aria-label="Search Scope">' +
-            '<option value="all"' + (ui.concScope === 'all' ? ' selected' : '') + '>All 66 Books</option>' +
+            '<option value="all"' + (ui.concScope === 'all' ? ' selected' : '') + '>' + esc(tr('all66Books')) + '</option>' +
             '<option value="ot"' + (ui.concScope === 'ot' ? ' selected' : '') + '>Old Testament Only (39)</option>' +
             '<option value="nt"' + (ui.concScope === 'nt' ? ' selected' : '') + '>New Testament Only (27)</option>' +
             '<optgroup label="Old Testament Books">' + otOpts + '</optgroup>' +
             '<optgroup label="New Testament Books">' + ntOpts + '</optgroup>' +
           '</select>' +
           '<div class="segmented" style="grid-template-columns:repeat(2,1fr);">' +
-            '<button type="button" class="seg-btn' + (ui.concMatchWhole ? ' active' : '') + '" data-conc-mode="exact">Exact Word</button>' +
-            '<button type="button" class="seg-btn' + (!ui.concMatchWhole ? ' active' : '') + '" data-conc-mode="topic">Related / Topic</button>' +
+            '<button type="button" class="seg-btn' + (ui.concMatchWhole ? ' active' : '') + '" data-conc-mode="exact">' + esc(tr('exactWordBtn')) + '</button>' +
+            '<button type="button" class="seg-btn' + (!ui.concMatchWhole ? ' active' : '') + '" data-conc-mode="topic">' + esc(tr('relatedTopicBtn')) + '</button>' +
           '</div>' +
           '<select id="conc-tr-select" class="select-input select-compact" aria-label="Translation">' + trOpts + '</select>' +
         '</div>' +
@@ -2688,15 +2802,15 @@
     const listenBtn = document.getElementById('btn-kids-listen');
     if (listenBtn) {
       if (isThisStory && snap.playing) {
-        listenBtn.textContent = '⏸ Pause Story';
+        listenBtn.textContent = tr('kidsPauseStory');
         listenBtn.classList.remove('btn-secondary');
         listenBtn.classList.add('btn-primary');
       } else if (isThisStory && snap.paused) {
-        listenBtn.textContent = '▶ Resume Story';
+        listenBtn.textContent = tr('kidsResumeStory');
         listenBtn.classList.remove('btn-secondary');
         listenBtn.classList.add('btn-primary');
       } else {
-        listenBtn.textContent = '▶ Read Story Aloud';
+        listenBtn.textContent = tr('kidsReadAloud');
         listenBtn.classList.remove('btn-primary');
         listenBtn.classList.add('btn-secondary');
       }
@@ -2758,10 +2872,10 @@
 
       container.innerHTML =
         '<div class="kids-story-topbar">' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="btn-kids-back">← All 26 Stories</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-kids-back">' + esc(tr('kidsBackAll')) + '</button>' +
           '<div class="kids-age-toggle" role="group" aria-label="Story Age Level">' +
-            '<button type="button" class="kids-age-btn' + (ageGroup === 'little' ? ' active' : '') + '" data-kids-age="little">Ages 1–4 • Bedtime</button>' +
-            '<button type="button" class="kids-age-btn' + (ageGroup === 'growing' ? ' active' : '') + '" data-kids-age="growing">Ages 5–10 • Family Story</button>' +
+            '<button type="button" class="kids-age-btn' + (ageGroup === 'little' ? ' active' : '') + '" data-kids-age="little">' + esc(tr('kidsAgeLittle')) + '</button>' +
+            '<button type="button" class="kids-age-btn' + (ageGroup === 'growing' ? ' active' : '') + '" data-kids-age="growing">' + esc(tr('kidsAgeGrowing')) + '</button>' +
           '</div>' +
         '</div>' +
 
@@ -2781,19 +2895,19 @@
               '<div class="kids-story-actions">' +
                 (Audio && Audio.isSupported()
                   ? '<button type="button" class="btn ' + (isThisStoryAudio ? 'btn-primary' : 'btn-secondary') + ' btn-sm" id="btn-kids-listen">' +
-                      (isThisStoryAudio && snap.playing ? '⏸ Pause Story' : (isThisStoryAudio && snap.paused ? '▶ Resume Story' : '▶ Read Story Aloud')) +
+                      esc(isThisStoryAudio && snap.playing ? tr('kidsPauseStory') : (isThisStoryAudio && snap.paused ? tr('kidsResumeStory') : tr('kidsReadAloud'))) +
                     '</button>' +
                     '<select class="select-input select-compact" id="sel-kids-rate" aria-label="Story Read-Aloud Speed">' +
                       '<option value="0.85"' + (Math.abs((settings.speechRate || 1.0) - 0.85) < 0.06 ? ' selected' : '') + '>0.85× Bedtime</option>' +
                       '<option value="1.0"' + (Math.abs((settings.speechRate || 1.0) - 1.0) <= 0.08 ? ' selected' : '') + '>1.0× Normal</option>' +
                       '<option value="1.15"' + ((settings.speechRate || 1.0) > 1.08 ? ' selected' : '') + '>1.15× Lively</option>' +
                     '</select>' +
-                    '<button type="button" class="btn btn-ghost btn-sm' + (isThisStoryAudio ? '' : ' hidden') + '" id="btn-kids-stop-audio">Stop</button>'
+                    '<button type="button" class="btn btn-ghost btn-sm' + (isThisStoryAudio ? '' : ' hidden') + '" id="btn-kids-stop-audio">' + esc(tr('kidsStop')) + '</button>'
                   : '') +
                 '<button type="button" class="btn ' + (isDone ? 'btn-success' : 'btn-secondary') + ' btn-sm" id="btn-kids-done-top">' +
-                  (isDone ? '✓ Read Together' : 'Mark Story Read') +
+                  esc(isDone ? tr('kidsReadTogether') : tr('kidsMarkRead')) +
                 '</button>' +
-                '<button type="button" class="btn btn-secondary btn-sm" id="btn-kids-open-bible">Read ' + esc(story.refLabel) + ' in Bible →</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="btn-kids-open-bible">' + esc(tr('readBtn')) + ' ' + esc(story.refLabel) + ' →</button>' +
               '</div>' +
               '<div class="kids-audio-status' + (isThisStoryAudio ? '' : ' hidden') + '" id="kids-audio-status" role="status" aria-live="polite"></div>' +
             '</header>' +
@@ -2803,18 +2917,18 @@
             '</div>' +
 
             '<div class="kids-memory-box">' +
-              '<div class="kids-box-label">Memory Verse to Say Together</div>' +
+              '<div class="kids-box-label">' + esc(tr('kidsMemoryLabel')) + '</div>' +
               '<p class="kids-memory-quote">“' + esc(story.memoryVerse.text) + '”</p>' +
               '<div class="kids-memory-ref">— ' + esc(story.memoryVerse.ref) + '</div>' +
             '</div>' +
 
             '<div class="kids-questions-box">' +
-              '<div class="kids-box-label">Talk Together (Parents &amp; Children)</div>' +
+              '<div class="kids-box-label">' + esc(tr('kidsTalkLabel')) + '</div>' +
               '<ol class="kids-questions-list">' + qHtml + '</ol>' +
             '</div>' +
 
             '<div class="kids-prayer-box">' +
-              '<div class="kids-box-label">' + (ageGroup === 'little' ? 'Sweet Bedtime Prayer' : 'Family Prayer') + '</div>' +
+              '<div class="kids-box-label">' + esc(ageGroup === 'little' ? tr('kidsBedtimePrayer') : tr('kidsFamilyPrayer')) + '</div>' +
               '<p class="kids-prayer-text">' + esc(variant.prayer) + '</p>' +
             '</div>' +
 
@@ -2823,7 +2937,7 @@
                 ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-kids-prev">← #' + prevStory.number + ' ' + esc(prevStory.title) + '</button>'
                 : '<span></span>') +
               '<button type="button" class="btn ' + (isDone ? 'btn-success' : 'btn-primary') + '" id="btn-kids-done-bottom">' +
-                (isDone ? '✓ Story Completed Together' : 'Mark Story Read Together ✓') +
+                esc(isDone ? tr('kidsDoneBottom') : tr('kidsMarkBottom')) +
               '</button>' +
               (nextStory
                 ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-kids-next">#' + nextStory.number + ' ' + esc(nextStory.title) + ' →</button>'
@@ -2937,7 +3051,7 @@
             '<h2 class="kids-card-title">' + esc(s.title) + '</h2>' +
             '<p class="kids-card-sub">' + esc(s.subtitle) + '</p>' +
             '<div class="kids-card-footer">' +
-              '<span>' + (done ? '✓ Read Together' : (ageGroup === 'little' ? 'Read Bedtime Story →' : 'Read Family Story →')) + '</span>' +
+              '<span>' + esc(done ? tr('kidsReadTogether') : tr('readArrow')) + '</span>' +
               '<span style="color:var(--ink-muted);font-weight:600;">' + (ageGroup === 'little' ? '~2 min' : '~5 min') + '</span>' +
             '</div>' +
           '</div>' +
@@ -2948,26 +3062,26 @@
     container.innerHTML =
       '<div class="page-header">' +
         '<div>' +
-          '<h1 class="page-title">Kids Bible Stories <span class="nowrap">(Ages 1–10)</span></h1>' +
-          '<p class="page-subtitle">26 beloved Old &amp; New Testament stories crafted for parents to read aloud at bedtime or family devotionals — with memory verses, talk questions, prayers, and voice read-aloud.</p>' +
+          '<h1 class="page-title">' + esc(tr('kidsTitle')) + ' <span class="nowrap">(1–10)</span></h1>' +
+          '<p class="page-subtitle">' + esc(tr('kidsSub')) + '</p>' +
         '</div>' +
       '</div>' +
 
       '<div class="kids-controls-card">' +
         '<div class="kids-progress-row">' +
-          '<strong>Family Story Progress: ' + doneStories + ' / ' + totalStories + ' stories read together</strong>' +
+          '<strong>' + esc(tr('kidsProgressLabel', { done: doneStories, total: totalStories })) + '</strong>' +
           '<span style="color:var(--ink-muted);font-weight:650;">' + pct + '%</span>' +
         '</div>' +
         '<div class="progress-bar-lg"><div class="progress-bar-lg-fill" style="width:' + pct + '%;background:var(--success);"></div></div>' +
         '<div class="kids-age-row">' +
           '<div class="kids-age-toggle" role="group" aria-label="Choose Child Age Level">' +
-            '<button type="button" class="kids-age-btn' + (ageGroup === 'little' ? ' active' : '') + '" data-kids-age="little">Ages 1–4 • Bedtime (Little Ones)</button>' +
-            '<button type="button" class="kids-age-btn' + (ageGroup === 'growing' ? ' active' : '') + '" data-kids-age="growing">Ages 5–10 • Family Story</button>' +
+            '<button type="button" class="kids-age-btn' + (ageGroup === 'little' ? ' active' : '') + '" data-kids-age="little">' + esc(tr('kidsAgeLittle')) + '</button>' +
+            '<button type="button" class="kids-age-btn' + (ageGroup === 'growing' ? ' active' : '') + '" data-kids-age="growing">' + esc(tr('kidsAgeGrowing')) + '</button>' +
           '</div>' +
           '<div class="kids-filter-pills">' +
-            '<button type="button" class="conc-book-chip' + (ui.kidsFilter === 'all' ? ' active' : '') + '" data-kids-filter="all">All 26 Stories</button>' +
-            '<button type="button" class="conc-book-chip' + (ui.kidsFilter === 'OT' ? ' active' : '') + '" data-kids-filter="OT">Old Testament (13)</button>' +
-            '<button type="button" class="conc-book-chip' + (ui.kidsFilter === 'NT' ? ' active' : '') + '" data-kids-filter="NT">New Testament (13)</button>' +
+            '<button type="button" class="conc-book-chip' + (ui.kidsFilter === 'all' ? ' active' : '') + '" data-kids-filter="all">' + esc(tr('kidsAll26')) + '</button>' +
+            '<button type="button" class="conc-book-chip' + (ui.kidsFilter === 'OT' ? ' active' : '') + '" data-kids-filter="OT">' + esc(tr('kidsOT13')) + '</button>' +
+            '<button type="button" class="conc-book-chip' + (ui.kidsFilter === 'NT' ? ' active' : '') + '" data-kids-filter="NT">' + esc(tr('kidsNT13')) + '</button>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -3110,16 +3224,16 @@
     container.innerHTML =
       '<div class="page-header">' +
         '<div>' +
-          '<h1 class="page-title">Notes &amp; Saved Verses</h1>' +
-          '<p class="page-subtitle">Your reflections, bookmarks, and highlights stay saved privately on your device.</p>' +
+          '<h1 class="page-title">' + esc(tr('notesTitle')) + '</h1>' +
+          '<p class="page-subtitle">' + esc(tr('notesSub')) + '</p>' +
         '</div>' +
       '</div>' +
 
       '<div class="plan-filters-bar">' +
         '<div class="segmented">' +
-          '<button type="button" class="seg-btn' + (ui.notesTab === 'notes' ? ' active' : '') + '" data-ntab="notes">Notes (' + notes.length + ')</button>' +
-          '<button type="button" class="seg-btn' + (ui.notesTab === 'bookmarks' ? ' active' : '') + '" data-ntab="bookmarks">Bookmarks (' + bookmarks.length + ')</button>' +
-          '<button type="button" class="seg-btn' + (ui.notesTab === 'highlights' ? ' active' : '') + '" data-ntab="highlights">Highlights (' + highlights.length + ')</button>' +
+          '<button type="button" class="seg-btn' + (ui.notesTab === 'notes' ? ' active' : '') + '" data-ntab="notes">' + esc(tr('notesTabNotes', { n: notes.length })) + '</button>' +
+          '<button type="button" class="seg-btn' + (ui.notesTab === 'bookmarks' ? ' active' : '') + '" data-ntab="bookmarks">' + esc(tr('notesTabBookmarks', { n: bookmarks.length })) + '</button>' +
+          '<button type="button" class="seg-btn' + (ui.notesTab === 'highlights' ? ' active' : '') + '" data-ntab="highlights">' + esc(tr('notesTabHighlights', { n: highlights.length })) + '</button>' +
         '</div>' +
         '<input type="search" id="notes-search-input" class="text-input" value="' + esc(ui.notesQuery) + '" placeholder="Search saved verses or notes...">' +
       '</div>' +
@@ -3223,9 +3337,9 @@
     if (!container) return;
 
     const settings = Store.getSettings();
-    const tr = API.TRANSLATION_MAP[settings.translation] || API.TRANSLATIONS[0];
-    const maxCacheChapters = tr.otOnly ? 929 : 1189;
-    const cachedCount = ui.cachedCountByTr[tr.id] || 0;
+    const activeTr = API.TRANSLATION_MAP[settings.translation] || API.TRANSLATIONS[0];
+    const maxCacheChapters = activeTr.otOnly ? 929 : 1189;
+    const cachedCount = ui.cachedCountByTr[activeTr.id] || 0;
     const info = Store.getServerInfo();
     const isFile = location.protocol === 'file:';
     const isPublicHttps = location.protocol === 'https:';
@@ -3303,107 +3417,106 @@
       : 0;
     const cachedPct = Math.min(100, Math.round((cachedCount / maxCacheChapters) * 100));
 
-    const shareUrl = isPublicHttps
-      ? (location.origin + location.pathname)
-      : (ui.selectedLanUrl || 'https://arntzencaroline70-sys.github.io/selah-bible-app/');
+    const publicShareUrl = getShareableAppUrl();
 
     function renderInstallGuideBody(tab) {
       if (tab === 'android') {
         return (
-          '<div class="install-callout">' +
-            '<strong>Opened from WhatsApp, Facebook, or Email?</strong> Tap the <strong>three dots (⋮)</strong> at the top-right and tap <strong>Open in Chrome</strong> first—WhatsApp’s built-in preview does not show the Install button.' +
-          '</div>' +
+          '<div class="install-callout">' + esc(tr('andCallout')) + '</div>' +
           (ui.deferredInstallPrompt
-            ? '<div style="margin-bottom:12px;"><button type="button" class="btn btn-primary" id="btn-guide-install-now">Install Selah - Bible App Now</button></div>'
+            ? '<div style="margin-bottom:12px;"><button type="button" class="btn btn-primary" id="btn-guide-install-now">' + esc(tr('installOnPhoneBtn')) + '</button></div>'
             : '') +
           '<ol class="install-steps">' +
-            '<li>Open the link in <strong>Google Chrome</strong> (or <strong>Samsung Internet</strong>).</li>' +
-            '<li>In <strong>Chrome</strong>, tap the <strong>three dots (⋮)</strong> in the top-right corner. <em>(In Samsung Internet, tap the <strong>three lines (☰)</strong> at the bottom-right → <strong>Add page to</strong> → <strong>Home screen</strong>.)</em></li>' +
-            '<li>Tap <strong>Install app</strong> <em>(or <strong>Add to Home screen</strong> → <strong>Install</strong>)</em>.</li>' +
-            '<li>Tap <strong>Install</strong> to confirm. Wait 2 seconds—the burgundy <strong>Selah - Bible App</strong> icon will appear on your home screen!</li>' +
+            '<li>' + esc(tr('andStep1')) + '</li>' +
+            '<li>' + esc(tr('andStep2')) + '</li>' +
+            '<li>' + esc(tr('andStep3')) + '</li>' +
+            '<li>' + esc(tr('andStep4')) + '</li>' +
           '</ol>' +
-          '<div class="install-troubleshoot">' +
-            '<strong>How to get future updates:</strong> Open Selah while online, wait 2 seconds, and tap <strong>Update Now</strong> (or close &amp; reopen once). You never need to uninstall, and your progress stays safely saved.' +
-          '</div>'
+          '<div class="install-troubleshoot">' + esc(tr('andTroubleshoot')) + '</div>'
         );
       }
       if (tab === 'desktop') {
         return (
           '<ol class="install-steps">' +
-            '<li>Open the link in <strong>Microsoft Edge</strong> or <strong>Google Chrome</strong> on your Windows PC or Mac.</li>' +
-            '<li>Look on the right side of the website address bar and click the small <strong>Install App</strong> icon (a screen with a downward arrow), then click <strong>Install</strong>.</li>' +
-            '<li><strong>Selah - Bible App</strong> now opens in its own clean window from your Start Menu, Desktop, or Dock!</li>' +
+            '<li>' + esc(tr('deskStep1')) + '</li>' +
+            '<li>' + esc(tr('deskStep2')) + '</li>' +
+            '<li>' + esc(tr('deskStep3')) + '</li>' +
           '</ol>' +
-          '<div class="install-troubleshoot">' +
-            '<strong>Tip:</strong> Your reading checkmarks, highlights, notes, and Kids Stories stay saved privately on your computer.' +
-          '</div>'
+          '<div class="install-troubleshoot">' + esc(tr('deskTip')) + '</div>'
         );
       }
-      // Default: iPhone / iPad (iOS)
       return (
-        '<div class="install-callout">' +
-          '<strong>Important (Most Common Issue on iPhone!):</strong> If you tapped the link inside <strong>WhatsApp, Facebook, or Email</strong>, first tap the <strong>Safari compass icon</strong> (bottom-right) or <strong>Open in Safari</strong>. Installing onto your iPhone Home Screen <strong>only works in Safari</strong> (not Chrome or inside WhatsApp).' +
-        '</div>' +
+        '<div class="install-callout">' + esc(tr('iosCallout')) + '</div>' +
         '<ol class="install-steps">' +
-          '<li>Make sure the link is open in Apple’s <strong>Safari</strong> browser.</li>' +
-          '<li>Tap the <strong>Share</strong> button at the bottom of the screen—it looks like a <strong>square with an arrow pointing up (↑)</strong>. <em>(On iPad it is near the top-right.)</em></li>' +
-          '<li><strong>Scroll down</strong> the popup menu until you see <strong>Add to Home Screen</strong> (with a <strong>+</strong> square icon) and tap it.</li>' +
-          '<li>Tap <strong>Add</strong> in the top-right corner. The burgundy <strong>Selah - Bible App</strong> icon is now on your home screen like any normal app!</li>' +
+          '<li>' + esc(tr('iosStep1')) + '</li>' +
+          '<li>' + esc(tr('iosStep2')) + '</li>' +
+          '<li>' + esc(tr('iosStep3')) + '</li>' +
+          '<li>' + esc(tr('iosStep4')) + '</li>' +
         '</ol>' +
-        '<div class="install-troubleshoot">' +
-          '<strong>Can’t find “Add to Home Screen”?</strong> Scroll further down inside the Share popup, make sure you are in <strong>Safari</strong> (not Google Chrome or WhatsApp’s preview), and not in Private Browsing mode.' +
-        '</div>'
+        '<div class="install-troubleshoot">' + esc(tr('iosTroubleshoot')) + '</div>'
       );
     }
 
     container.innerHTML =
       '<div class="page-header">' +
         '<div>' +
-          '<h1 class="page-title">Phone Access, Offline &amp; Sync</h1>' +
-          '<p class="page-subtitle">Install on iPhone, Android, or PC, read offline, and keep your app up to date.</p>' +
+          '<h1 class="page-title">' + esc(tr('syncTitle')) + '</h1>' +
+          '<p class="page-subtitle">' + esc(tr('syncSub')) + '</p>' +
         '</div>' +
         (ui.deferredInstallPrompt
-          ? '<button type="button" class="btn btn-primary" id="btn-sync-install">Install Selah - Bible App</button>'
+          ? '<button type="button" class="btn btn-primary" id="btn-sync-install">' + esc(tr('installOnPhoneBtn')) + '</button>'
           : '') +
       '</div>' +
 
+      '<div class="card share-card">' +
+        '<h2 class="card-title">' + esc(tr('shareAppTitle')) + '</h2>' +
+        '<p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);line-height:1.5;">' + esc(tr('shareAppDesc')) + '</p>' +
+        '<div class="share-link-box">' +
+          '<span>' + esc(publicShareUrl) + '</span>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-copy-public-link">' + esc(tr('copyShareLink')) + '</button>' +
+        '</div>' +
+        '<div class="share-actions-row">' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btn-share-app-now">' + esc(tr('shareNowBtn')) + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-copy-church-invite">' + esc(tr('copyChurchInvite')) + '</button>' +
+        '</div>' +
+      '</div>' +
+
       '<div class="card install-guide-card">' +
-        '<h2 class="card-title">Step-by-Step Install Guide (No App Store Needed)</h2>' +
-        '<p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);">Selah - Bible App installs straight from your browser for free—choose your device below:</p>' +
+        '<h2 class="card-title">' + esc(tr('installCardTitle')) + '</h2>' +
+        '<p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);">' + esc(tr('installCardSub')) + '</p>' +
         '<div class="install-guide-tabs" role="group" aria-label="Choose device for install instructions">' +
-          '<button type="button" class="install-tab-btn' + (ui.installGuideTab === 'ios' ? ' active' : '') + '" data-install-tab="ios">iPhone / iPad</button>' +
-          '<button type="button" class="install-tab-btn' + (ui.installGuideTab === 'android' ? ' active' : '') + '" data-install-tab="android">Android</button>' +
-          '<button type="button" class="install-tab-btn' + (ui.installGuideTab === 'desktop' ? ' active' : '') + '" data-install-tab="desktop">Windows / Mac</button>' +
+          '<button type="button" class="install-tab-btn' + (ui.installGuideTab === 'ios' ? ' active' : '') + '" data-install-tab="ios">' + esc(tr('tabIphone')) + '</button>' +
+          '<button type="button" class="install-tab-btn' + (ui.installGuideTab === 'android' ? ' active' : '') + '" data-install-tab="android">' + esc(tr('tabAndroid')) + '</button>' +
+          '<button type="button" class="install-tab-btn' + (ui.installGuideTab === 'desktop' ? ' active' : '') + '" data-install-tab="desktop">' + esc(tr('tabComputer')) + '</button>' +
         '</div>' +
         renderInstallGuideBody(ui.installGuideTab) +
         '<div class="install-guide-footer">' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="btn-copy-church-invite">Copy WhatsApp Install Guide for Church</button>' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="btn-check-app-updates">Check for App Updates</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="btn-check-app-updates">' + esc(tr('checkUpdatesBtn')) + '</button>' +
         '</div>' +
       '</div>' +
 
       '<div class="sync-grid">' +
         '<div class="card">' +
-          '<h2 class="card-title">' + (isPublicHttps ? 'Share &amp; Install on Phone' : 'Open on Your Mobile Phone') + '</h2>' +
+          '<h2 class="card-title">' + (isPublicHttps ? esc(tr('shareAppTitle')) : 'Open on Your Mobile Phone') + '</h2>' +
           qrBlockHtml +
         '</div>' +
 
         '<div style="display:flex;flex-direction:column;gap:16px;">' +
           '<div class="card">' +
-            '<h2 class="card-title">Offline Bible Cache (' + esc(tr.shortName) + ')</h2>' +
+            '<h2 class="card-title">' + esc(tr('saveOfflineTitle', { tr: activeTr.shortName })) + '</h2>' +
             '<p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);">' +
-              'Every chapter you read is automatically saved offline. Pre-download ahead so you can read on flights, commutes, or without Wi-Fi.' +
+              'Every chapter you read is automatically saved on your device. Download ahead so you can read on flights, trains, or without Wi-Fi or mobile signal.' +
             '</p>' +
             '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13.5px;">' +
-              '<strong>' + cachedCount.toLocaleString() + ' / ' + maxCacheChapters.toLocaleString() + ' chapters cached</strong>' +
+              '<strong>' + cachedCount.toLocaleString() + ' / ' + maxCacheChapters.toLocaleString() + ' chapters saved</strong>' +
               '<span style="color:var(--ink-muted)">' + cachedPct + '%</span>' +
             '</div>' +
             '<div class="progress-bar-lg" style="margin-bottom:14px;"><div class="progress-bar-lg-fill" style="width:' + cachedPct + '%;background:var(--success);"></div></div>' +
             '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-              '<button type="button" class="btn btn-primary btn-sm" id="btn-cache-14"' + (ui.offlineDownloading ? ' disabled' : '') + '>Cache Next 14 Days</button>' +
-              '<button type="button" class="btn btn-secondary btn-sm" id="btn-cache-month"' + (ui.offlineDownloading ? ' disabled' : '') + '>Cache This Month</button>' +
-              '<button type="button" class="btn btn-secondary btn-sm" id="btn-cache-all"' + (ui.offlineDownloading ? ' disabled' : '') + '>Download Full ' + esc(tr.shortName) + '</button>' +
-              (cachedCount > 0 ? '<button type="button" class="btn btn-danger-ghost btn-sm" id="btn-clear-cache"' + (ui.offlineDownloading ? ' disabled' : '') + '>Clear Cache</button>' : '') +
+              '<button type="button" class="btn btn-primary btn-sm" id="btn-cache-14"' + (ui.offlineDownloading ? ' disabled' : '') + '>' + esc(tr('saveNext14')) + '</button>' +
+              '<button type="button" class="btn btn-secondary btn-sm" id="btn-cache-month"' + (ui.offlineDownloading ? ' disabled' : '') + '>' + esc(tr('saveThisMonth')) + '</button>' +
+              '<button type="button" class="btn btn-secondary btn-sm" id="btn-cache-all"' + (ui.offlineDownloading ? ' disabled' : '') + '>' + esc(tr('downloadFull', { tr: activeTr.shortName })) + '</button>' +
+              (cachedCount > 0 ? '<button type="button" class="btn btn-danger-ghost btn-sm" id="btn-clear-cache"' + (ui.offlineDownloading ? ' disabled' : '') + '>' + esc(tr('clearSaved')) + '</button>' : '') +
             '</div>' +
             (ui.offlineDownloading
               ? '<div class="offline-progress-wrap">' +
@@ -3421,28 +3534,29 @@
             (!isPublicHttps
               ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">' +
                   '<div>' +
-                    '<div style="font-weight:650;font-size:14px;">' + (syncOnline ? '● Home Wi-Fi Auto-Sync Connected' : '● Local Device Storage Mode') + '</div>' +
+                    '<div style="font-weight:650;font-size:14px;">' + (syncOnline ? '● Home Wi-Fi Auto-Sync Connected' : '● Saved Privately on This Device') + '</div>' +
                     '<div style="font-size:12.5px;color:var(--ink-muted);">' + esc(lastSyncStr) + '</div>' +
                   '</div>' +
                   '<button type="button" class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Now</button>' +
                 '</div>'
-              : '<p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">Your reading progress, highlights, and notes are saved privately on this device. Use a Sync Code below anytime to transfer progress between your PC and phone.</p>') +
+              : '<p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">Your reading progress, highlights, and notes are saved privately on this device. Use a Sync Code below anytime to copy progress to another phone or PC.</p>') +
 
             '<div style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px;">' +
-              '<label class="drawer-label">Portable Sync Code &amp; JSON Backup</label>' +
+              '<label class="drawer-label">Move Progress Between Devices / Backup</label>' +
               '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
-                '<button type="button" class="btn btn-secondary btn-sm" id="btn-copy-sync-code">Copy My Sync Code</button>' +
-                '<button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">Export JSON Backup</button>' +
-                '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">Import JSON<input type="file" id="input-import-json" accept=".json" class="hidden"></label>' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="btn-copy-sync-code">' + esc(tr('copySyncCode')) + '</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">' + esc(tr('saveBackupBtn')) + '</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="btn-import-json-trigger">' + esc(tr('restoreBackupBtn')) + '</button>' +
+                '<input type="file" id="input-import-json" accept=".json" class="hidden" aria-label="Choose backup file">' +
               '</div>' +
               '<div style="display:flex;gap:8px;margin-top:8px;">' +
                 '<input type="text" id="input-sync-code" class="text-input" placeholder="Paste SELAH1-... sync code">' +
-                '<button type="button" class="btn btn-primary btn-sm" id="btn-apply-sync-code">Merge</button>' +
+                '<button type="button" class="btn btn-primary btn-sm" id="btn-apply-sync-code">' + esc(tr('mergeBtn')) + '</button>' +
               '</div>' +
             '</div>' +
 
             '<div style="border-top:1px solid var(--border);padding-top:12px;margin-top:14px;display:flex;justify-content:flex-end;">' +
-              '<button type="button" class="btn btn-danger-ghost btn-sm" id="btn-reset-progress">Reset Reading Checkmarks</button>' +
+              '<button type="button" class="btn btn-danger-ghost btn-sm" id="btn-reset-progress">' + esc(tr('resetCheckmarks')) + '</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -3452,6 +3566,18 @@
     if (installBtn) installBtn.addEventListener('click', triggerPwaInstall);
     const guideInstallBtn = document.getElementById('btn-guide-install-now');
     if (guideInstallBtn) guideInstallBtn.addEventListener('click', triggerPwaInstall);
+
+    const copyPublicBtn = document.getElementById('btn-copy-public-link');
+    if (copyPublicBtn) {
+      copyPublicBtn.addEventListener('click', function () {
+        copyText(publicShareUrl, tr('linkCopiedToast'));
+      });
+    }
+
+    const shareNowBtn = document.getElementById('btn-share-app-now');
+    if (shareNowBtn) {
+      shareNowBtn.addEventListener('click', shareAppLink);
+    }
 
     container.querySelectorAll('[data-install-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -3463,19 +3589,8 @@
     const copyInviteBtn = document.getElementById('btn-copy-church-invite');
     if (copyInviteBtn) {
       copyInviteBtn.addEventListener('click', function () {
-        const msg =
-          'Selah - Bible App (Free 365-Day Bible, Audio Narration, Concordance & Kids Bible Stories Ages 1-10)\n' +
-          'Open here: ' + shareUrl + '\n\n' +
-          'HOW TO INSTALL ON iPHONE:\n' +
-          '1. Tap the link, then tap the Safari compass icon (bottom-right) so it opens in Safari (not inside WhatsApp or Chrome).\n' +
-          '2. Tap the Share button at the bottom (square with arrow pointing up).\n' +
-          '3. Scroll down and tap "Add to Home Screen", then tap "Add".\n\n' +
-          'HOW TO INSTALL ON ANDROID:\n' +
-          '1. Tap the link, then tap the 3 dots (top-right) -> "Open in Chrome".\n' +
-          '2. In Chrome, tap the 3 dots (top-right) -> "Install app" (or "Add to Home screen").\n' +
-          '3. Tap "Install" to add Selah to your home screen!\n\n' +
-          'Tip: Pick your own language (English, French, Romanian, Asante/Akuapem Twi, Ewe) & reading plan on Today. Your progress stays private on your phone!';
-        copyText(msg, 'WhatsApp install guide copied! Paste it into your church chat.');
+        const msg = tr('shareMessageTemplate', { url: publicShareUrl });
+        copyText(msg, tr('inviteCopiedToast'));
       });
     }
 
@@ -3540,10 +3655,10 @@
     document.getElementById('btn-cache-all').addEventListener('click', function () {
       const specs = [];
       Data.BOOKS.forEach(function (b) {
-        if (tr.otOnly && b.testament !== 'OT') return;
+        if (activeTr.otOnly && b.testament !== 'OT') return;
         for (let c = 1; c <= b.chapters; c++) specs.push({ bookId: b.id, chapter: c });
       });
-      startOfflineDownload(specs, 'Full ' + tr.shortName);
+      startOfflineDownload(specs, 'Full ' + activeTr.shortName);
     });
 
     const cancelBtn = document.getElementById('btn-cancel-cache');
@@ -3556,8 +3671,8 @@
     const clearBtn = document.getElementById('btn-clear-cache');
     if (clearBtn) {
       clearBtn.addEventListener('click', function () {
-        API.clearCache(tr.id).then(function () {
-          showToast('Cleared offline cache for ' + tr.shortName);
+        API.clearCache(activeTr.id).then(function () {
+          showToast('Cleared offline cache for ' + activeTr.shortName);
           refreshCacheCount();
         });
       });
@@ -3602,6 +3717,14 @@
       setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       showToast('Backup file downloaded.');
     });
+
+    const importTriggerBtn = document.getElementById('btn-import-json-trigger');
+    if (importTriggerBtn) {
+      importTriggerBtn.addEventListener('click', function () {
+        const fileInp = document.getElementById('input-import-json');
+        if (fileInp) fileInp.click();
+      });
+    }
 
     document.getElementById('input-import-json').addEventListener('change', function (e) {
       const file = e.target.files && e.target.files[0];
@@ -4060,6 +4183,15 @@
       showToast('Study note deleted');
     });
 
+    document.addEventListener('click', function (e) {
+      document.querySelectorAll('.quick-jump-wrap').forEach(function (w) {
+        if (!w.contains(e.target)) {
+          const dd = w.querySelector('.quick-jump-dropdown');
+          if (dd) dd.classList.add('hidden');
+        }
+      });
+    });
+
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         closeBookPicker();
@@ -4182,6 +4314,9 @@
     });
     const pwaBtn = document.getElementById('btn-pwa-install');
     if (pwaBtn) pwaBtn.addEventListener('click', triggerPwaInstall);
+
+    const sidebarShareBtn = document.getElementById('btn-sidebar-share');
+    if (sidebarShareBtn) sidebarShareBtn.addEventListener('click', shareAppLink);
 
     renderCurrentView();
 

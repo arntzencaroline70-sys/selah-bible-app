@@ -24,7 +24,7 @@
         <img src="./icons/icon-192.png" alt="" class="brand-icon" width="40" height="40">
         <div class="brand-text">
           <div class="brand-title">Selah - Bible App</div>
-          <div class="brand-sub">Pause • Read • Reflect</div>
+          <div class="brand-sub" data-i18n="brandSub">Pause • Read • Reflect</div>
         </div>
       </div>
 
@@ -46,39 +46,43 @@
       <nav class="sidebar-nav" aria-label="Main sections">
         <button class="nav-btn active" data-view="today" type="button" aria-current="page">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-          <span>Today</span>
+          <span data-i18n="navToday">Today</span>
         </button>
         <button class="nav-btn" data-view="reader" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-          <span>Bible Reader</span>
+          <span data-i18n="navReader">Bible Reader</span>
         </button>
         <button class="nav-btn" data-view="plan" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span>365-Day Plan</span>
+          <span data-i18n="navPlan">365-Day Plan</span>
         </button>
         <button class="nav-btn" data-view="timeline" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><circle cx="12" cy="6" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M14.5 6H20"/><path d="M4 12h5.5"/><path d="M14.5 18H20"/></svg>
-          <span>Books &amp; Order</span>
+          <span data-i18n="navTimeline">Books &amp; Order</span>
         </button>
         <button class="nav-btn" data-view="concordance" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/><path d="M11 8v6"/></svg>
-          <span>Concordance</span>
+          <span data-i18n="navConcordance">Concordance</span>
         </button>
         <button class="nav-btn" data-view="kids" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          <span>Kids Stories (1–10)</span>
+          <span data-i18n="navKids">Kids Stories (1–10)</span>
         </button>
         <button class="nav-btn" data-view="notes" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-          <span>Notes &amp; Saved</span>
+          <span data-i18n="navNotes">Notes &amp; Saved</span>
         </button>
         <button class="nav-btn" data-view="sync" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-          <span>Phone &amp; Offline</span>
+          <span data-i18n="navSync">Phone &amp; Offline</span>
         </button>
       </nav>
 
       <div class="sidebar-footer">
+        <button class="btn btn-secondary btn-sm sidebar-share-btn" id="btn-sidebar-share" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span data-i18n="shareAppBtn">Share App</span>
+        </button>
         <div class="sync-status-pill" id="sidebar-sync-pill" title="Sync status">
           <span class="status-dot" id="sync-dot"></span>
           <span id="sync-status-text">Local storage</span>
@@ -87,9 +91,9 @@
           Install App
         </button>
         <div class="theme-switcher" role="group" aria-label="Color Theme">
-          <button type="button" class="theme-chip" data-theme-set="parchment" title="Parchment Light">Light</button>
-          <button type="button" class="theme-chip" data-theme-set="sepia" title="Warm Sepia">Sepia</button>
-          <button type="button" class="theme-chip" data-theme-set="night" title="Evening Dark">Night</button>
+          <button type="button" class="theme-chip" data-theme-set="parchment" title="Parchment Light" data-i18n="themeLight">Light</button>
+          <button type="button" class="theme-chip" data-theme-set="sepia" title="Warm Sepia" data-i18n="themeSepia">Sepia</button>
+          <button type="button" class="theme-chip" data-theme-set="night" title="Evening Dark" data-i18n="themeNight">Night</button>
         </div>
       </div>
     </aside>
@@ -105,11 +109,11 @@
         <div class="mobile-header-right">
           <button type="button" class="mobile-conc-pill" id="btn-mobile-kids" title="Kids Bible Stories (Ages 1-10)" aria-label="Open Kids Bible Stories">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            <span>Kids</span>
+            <span data-i18n="navKidsShort">Kids</span>
           </button>
           <button type="button" class="mobile-conc-pill" id="btn-mobile-concordance" title="Open Bible Concordance" aria-label="Open Bible Concordance">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <span>Search</span>
+            <span data-i18n="navSearchShort">Search</span>
           </button>
           <button type="button" class="icon-btn" id="btn-mobile-theme" title="Switch Reading Theme" aria-label="Switch Reading Theme">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
@@ -120,9 +124,9 @@
       <main class="main-content" id="main-content" tabindex="-1">
         <!-- App Update Ready Banner (shown when a newer version is installed in the background) -->
         <div class="app-update-bar hidden" id="app-update-bar" role="status" aria-live="polite">
-          <span>A new version of <strong>Selah - Bible App</strong> is ready!</span>
+          <span data-i18n="updateBannerText">A new version of Selah - Bible App is ready!</span>
           <div class="mini-audio-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-app-update-reload">Update Now</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-app-update-reload" data-i18n="updateNowBtn">Update Now</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-app-update-dismiss" aria-label="Dismiss update notice">✕</button>
           </div>
         </div>
@@ -165,27 +169,27 @@
     <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile Navigation">
       <button class="mnav-btn active" data-view="today" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
-        <span>Today</span>
+        <span data-i18n="navToday">Today</span>
       </button>
       <button class="mnav-btn" data-view="reader" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-        <span>Read</span>
+        <span data-i18n="navReadShort">Read</span>
       </button>
       <button class="mnav-btn" data-view="plan" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <span>Plan</span>
+        <span data-i18n="navPlanShort">Plan</span>
       </button>
       <button class="mnav-btn" data-view="timeline" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><circle cx="12" cy="6" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="18" r="2.5"/></svg>
-        <span>Books</span>
+        <span data-i18n="navBooksShort">Books</span>
       </button>
       <button class="mnav-btn" data-view="notes" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-        <span>Saved</span>
+        <span data-i18n="navSavedShort">Saved</span>
       </button>
       <button class="mnav-btn" data-view="sync" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-        <span>Phone</span>
+        <span data-i18n="navPhoneShort">Phone</span>
       </button>
     </nav>
   </div>
@@ -261,6 +265,7 @@
   <script src="./js/reading-plan.js"></script>
   <script src="./js/bible-api.js"></script>
   <script src="./js/storage-sync.js"></script>
+  <script src="./js/i18n.js"></script>
   <script src="./js/audio-reader.js"></script>
   <script src="./js/kids-stories.js"></script>
   <script src="./js/qr.js"></script>
