@@ -194,7 +194,7 @@ a:hover {
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  padding: 20px 16px;
+  padding: 14px 15px 12px;
   z-index: 40;
   overflow-y: auto;
 }
@@ -202,8 +202,8 @@ a:hover {
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 6px 16px;
+  gap: 11px;
+  padding: 2px 4px 10px;
 }
 
 .brand-icon {
@@ -222,20 +222,23 @@ a:hover {
 }
 
 .brand-sub {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Progress ring card in sidebar */
 .sidebar-progress-card {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px;
+  gap: 11px;
+  padding: 9px 10px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 
 .ring-wrap {
@@ -293,7 +296,7 @@ a:hover {
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   flex: 1;
 }
 
@@ -302,7 +305,7 @@ a:hover {
   align-items: center;
   gap: 11px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 11px;
   border: none;
   border-radius: 10px;
   background: transparent;
@@ -341,12 +344,12 @@ a:hover {
 }
 
 .sidebar-footer {
-  margin-top: 16px;
-  padding-top: 14px;
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .sync-status-pill {
@@ -2388,13 +2391,14 @@ body.no-red-letter .words-of-jesus {
   transform: translateX(-50%);
   background: var(--ink);
   color: var(--bg);
-  padding: 10px 18px;
-  border-radius: 999px;
+  padding: 11px 16px;
+  border-radius: 14px;
   font-size: 13.5px;
+  line-height: 1.4;
   font-weight: 600;
   box-shadow: var(--shadow-lg);
   z-index: 200;
-  max-width: 92vw;
+  max-width: min(440px, 92vw);
   text-align: center;
   pointer-events: none;
 }
@@ -2403,13 +2407,13 @@ body.no-red-letter .words-of-jesus {
   width: 100%;
   min-height: 46px;
   margin-bottom: 14px;
-  padding: 10px 16px;
+  padding: 10px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--gold);
   background: var(--gold-soft);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -2417,6 +2421,7 @@ body.no-red-letter .words-of-jesus {
   gap: 8px;
   cursor: pointer;
   text-align: center;
+  line-height: 1.3;
   transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -2437,14 +2442,513 @@ body.no-red-letter .words-of-jesus {
   gap: 8px;
 }
 
+/* Hope Baptist Church Unified Header & Branding */
+.church-logo-frame {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sidebar-church-strip {
+  margin: 0 0 10px;
+}
+
+.church-inline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  text-decoration: none;
+  min-width: 0;
+  max-width: 100%;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.church-inline-pill:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-church-pill {
+  width: 100%;
+  padding: 5px 8px 5px 6px;
+}
+
+.sidebar-church-pill:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-elevated);
+}
+
+.church-logo-link {
+  display: inline-flex;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.church-inline-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.church-link-sep {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.church-inline-url {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.church-inline-url:hover {
+  text-decoration: underline;
+}
+
+.mobile-sermons-pill {
+  min-height: 36px;
+  padding: 4px 10px;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.mobile-sermons-pill svg {
+  flex-shrink: 0;
+}
+
+.sync-church-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.church-inline-frame {
+  padding: 2px 5px;
+  border-radius: 7px;
+}
+
+.church-inline-logo {
+  display: block;
+  height: 28px;
+  width: auto;
+  max-width: 68px;
+  object-fit: contain;
+}
+
+.church-inline-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.22;
+}
+
+.church-inline-name {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-brand-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+
+.mobile-church-pill {
+  min-height: 36px;
+  padding: 3px 9px 3px 4px;
+  gap: 7px;
+  flex-shrink: 1;
+}
+
+.mobile-church-pill .church-inline-logo {
+  height: 26px;
+  max-width: 56px;
+}
+
+body.kids-safe-mode .church-inline-pill,
+body.kids-safe-mode .church-logo-link {
+  pointer-events: none;
+  cursor: default;
+}
+
+body.kids-safe-mode .church-inline-url,
+body.kids-safe-mode .church-inline-links,
+body.kids-safe-mode .mobile-sermons-pill {
+  display: none !important;
+}
+
+.sync-church-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.church-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.church-banner-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.church-banner-link {
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.sync-church-logo {
+  display: block;
+  height: 58px;
+  width: auto;
+  max-width: 220px;
+  object-fit: contain;
+}
+
+.sidebar-access-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
 .sidebar-voice-btn,
 .sidebar-share-btn,
 .sidebar-access-btn {
   width: 100%;
-  min-height: 40px;
+  min-height: 36px;
   justify-content: center;
-  gap: 7px;
-  margin-bottom: 6px;
+  gap: 5px;
+  margin-bottom: 0;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.today-shortcuts-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.today-shortcuts-row .today-kids-shortcut {
+  flex: 1 1 auto;
+  margin-bottom: 0;
+}
+
+.today-easy-shortcut {
+  flex: 0 0 auto;
+  min-height: 46px;
+  padding: 10px 15px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.today-easy-shortcut:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Always-visible floating Exit Full Screen control (prevents feeling trapped after scrolling) */
+.floating-exit-focus {
+  display: none;
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 12px;
+  z-index: 95;
+  min-height: 48px;
+  padding: 10px 16px;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: var(--shadow-lg);
+}
+
+body.focus-mode .floating-exit-focus {
+  display: inline-flex;
+}
+
+/* ==================== CALM EASY MODE (Alzheimer's / Dementia & Senior Friendly) ==================== */
+html[data-simple-mode="true"],
+html[data-simple-mode="true"] body {
+  font-size: 19px;
+  line-height: 1.6;
+}
+
+body.simple-mode .sidebar-progress-card,
+body.simple-mode #btn-sidebar-share,
+body.simple-mode #sidebar-sync-pill,
+body.simple-mode #btn-sidebar-large-ui,
+body.simple-mode .nav-btn[data-view="plan"],
+body.simple-mode .nav-btn[data-view="timeline"],
+body.simple-mode .nav-btn[data-view="concordance"],
+body.simple-mode .nav-btn[data-view="kids"],
+body.simple-mode .nav-btn[data-view="sync"],
+body.simple-mode .mnav-btn[data-view="plan"],
+body.simple-mode .mnav-btn[data-view="timeline"],
+body.simple-mode .mnav-btn[data-view="sync"],
+body.simple-mode #mobile-sermons-link,
+body.simple-mode #btn-mobile-kids,
+body.simple-mode #btn-mobile-concordance,
+body.simple-mode #btn-mobile-theme,
+body.simple-mode .mobile-church-url,
+body.simple-mode .church-inline-links {
+  display: none !important;
+}
+
+body.simple-mode .sidebar-access-row {
+  grid-template-columns: 1fr;
+}
+
+body.simple-mode .nav-btn {
+  min-height: 52px;
+  font-size: 17px;
+  font-weight: 700;
+  padding: 12px 14px;
+}
+
+body.simple-mode .sidebar-voice-btn,
+body.simple-mode .sidebar-access-btn {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+body.simple-mode .mobile-nav {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+body.simple-mode .mnav-btn {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+body.simple-mode.has-easy-back #mobile-church-link,
+body.simple-mode.has-easy-back .header-brand-divider {
+  display: none !important;
+}
+
+body.simple-mode .mobile-conc-pill,
+body.simple-mode .mobile-easy-home-pill {
+  min-height: 44px !important;
+  height: 44px !important;
+  padding: 6px 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+body.simple-mode .church-inline-pill,
+body.simple-mode .church-logo-link {
+  pointer-events: none;
+  cursor: default;
+}
+
+.easy-mode-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 2px solid var(--accent);
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 650;
+}
+
+.easy-date-card {
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 20px 20px 18px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.easy-date-eyebrow {
+  font-size: 13px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.easy-date-heading {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: clamp(26px, 5vw, 34px);
+  line-height: 1.18;
+  color: var(--ink);
+}
+
+.easy-welcome-hint {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.easy-big-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.easy-big-btn {
+  width: 100%;
+  min-height: 60px;
+  padding: 14px 18px;
+  font-size: 19px;
+  font-weight: 750;
+  border-radius: var(--radius-md);
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  white-space: normal;
+}
+
+.easy-chapters-card {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  margin-bottom: 18px;
+}
+
+.easy-chapters-title {
+  margin: 0 0 12px;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.easy-chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.easy-chapter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  min-height: 58px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+}
+
+.easy-chapter-row.done {
+  background: var(--success-soft);
+  border-color: var(--success);
+}
+
+.easy-chapter-name {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.easy-chapter-row .btn {
+  min-height: 48px;
+  min-width: 96px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.easy-reader-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.easy-reader-bar .btn {
+  min-height: 50px;
+  padding: 10px 16px;
+  font-size: 16.5px;
+  font-weight: 700;
+}
+
+.easy-reader-bar #btn-easy-back-today {
+  margin-right: auto;
+}
+
+body.simple-mode .scripture-body {
+  font-size: max(23px, var(--reader-font-size, 23px));
+  line-height: 1.95;
+}
+
+body.simple-mode .reader-footer-bar .btn {
+  min-height: 56px;
+  font-size: 17.5px;
+  font-weight: 700;
+  padding: 12px 18px;
+}
+
+@media (max-width: 600px) {
+  .today-shortcuts-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .today-easy-shortcut {
+    width: 100%;
+  }
 }
 
 .setting-inline {
@@ -3734,6 +4238,85 @@ html[data-large-ui="true"] .switcher-label {
     border-bottom-right-radius: 0;
     max-height: 90vh;
     padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@media (max-width: 560px) {
+  .mobile-header {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 7px 8px;
+    gap: 4px;
+  }
+
+  .mobile-header-left {
+    gap: 4px;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .mobile-brand-icon {
+    width: 21px;
+    height: 21px;
+  }
+
+  .mobile-title {
+    font-size: 14px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-church-url,
+  .mobile-sermons-label {
+    display: none;
+  }
+
+  .mobile-church-pill {
+    min-height: 30px;
+    padding: 2px 3px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+
+  .mobile-church-pill .church-inline-logo {
+    height: 20px;
+    max-width: 38px;
+  }
+
+  .mobile-sermons-pill {
+    min-height: 30px;
+    height: 30px;
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 8px;
+  }
+
+  .header-brand-divider {
+    height: 18px;
+    margin: 0 1px;
+  }
+
+  .mobile-header-right {
+    gap: 3px;
+  }
+
+  .mobile-conc-pill {
+    min-height: 34px;
+    height: 34px;
+    padding: 3px 7px;
+    font-size: 11.5px;
+    gap: 3px;
+  }
+
+  #btn-mobile-kids,
+  #btn-mobile-concordance,
+  .mobile-header-right .icon-btn {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
   }
 }
 

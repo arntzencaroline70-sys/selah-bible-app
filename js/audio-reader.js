@@ -78,27 +78,49 @@
     onChapterFinishedCb = typeof fn === 'function' ? fn : null;
   }
 
-  function scoreVoice(v, targetLangPrefix) {
-    const lang = String(v.lang || '').toLowerCase();
+  function matchesTargetLang(voiceLang, targetCode) {
+    const vl = String(voiceLang || '').toLowerCase().replace(/_/g, '-');
+    const tc = String(targetCode || 'en').toLowerCase();
+    if (tc === 'zh_hk') {
+      return vl.startsWith('zh-hk') || vl.startsWith('yue') || vl.startsWith('zh-tw') || vl.startsWith('zh-hant');
+    }
+    if (tc === 'zh_cn') {
+      return vl.startsWith('zh-cn') || vl.startsWith('zh-sg') || vl.startsWith('cmn') || vl.startsWith('zh-hans') || vl === 'zh';
+    }
+    return vl.startsWith(tc.slice(0, 2));
+  }
+
+  function scoreVoice(v, targetLangCode) {
+    const lang = String(v.lang || '').toLowerCase().replace(/_/g, '-');
     const name = String(v.name || '').toLowerCase();
-    const prefix = String(targetLangPrefix || 'en').toLowerCase().slice(0, 2);
-    if (!lang.startsWith(prefix)) return -100;
+    const tc = String(targetLangCode || 'en').toLowerCase();
+    if (!matchesTargetLang(lang, tc)) return -100;
 
     let score = 100;
+    if (tc === 'zh_hk') {
+      if (lang.startsWith('zh-hk') || lang.startsWith('yue') || name.includes('cantonese') || name.includes('hong kong') || name.includes('粵') || name.includes('粤')) score += 80;
+    } else if (tc === 'zh_cn') {
+      if (lang.startsWith('zh-cn') || name.includes('mandarin') || name.includes('mainland') || name.includes('普通话')) score += 80;
+    }
     if (name.includes('natural') || name.includes('neural') || name.includes('enhanced') || name.includes('premium')) score += 60;
     if (name.includes('online')) score += 25;
-    if (name.includes('aria') || name.includes('guy') || name.includes('sonia') || name.includes('ryan') || name.includes('libby') || name.includes('samantha') || name.includes('daniel') || name.includes('alina') || name.includes('emil') || name.includes('ioana') || name.includes('denise') || name.includes('henri') || name.includes('thomas') || name.includes('amélie') || name.includes('amelie') || name.includes('audrey') || name.includes('hortense') || name.includes('google')) score += 20;
+    if (name.includes('aria') || name.includes('guy') || name.includes('sonia') || name.includes('ryan') || name.includes('libby') || name.includes('samantha') || name.includes('daniel') || name.includes('alina') || name.includes('emil') || name.includes('ioana') || name.includes('denise') || name.includes('henri') || name.includes('thomas') || name.includes('amélie') || name.includes('amelie') || name.includes('audrey') || name.includes('hortense') || name.includes('tracy') || name.includes('danny') || name.includes('hiugaai') || name.includes('hiumaan') || name.includes('sinji') || name.includes('xiaoxiao') || name.includes('yunxi') || name.includes('huihui') || name.includes('yaoyao') || name.includes('tingting') || name.includes('google')) score += 20;
     if (v.default) score += 10;
     return score;
   }
 
-  function filterVoicesForLang(langPrefix) {
-    const prefix = String(langPrefix || 'en').toLowerCase().slice(0, 2);
-    const matching = state.allVoices.filter(function (v) {
-      return String(v.lang || '').toLowerCase().startsWith(prefix);
+  function filterVoicesForLang(langCode) {
+    const tc = String(langCode || 'en').toLowerCase();
+    let matching = state.allVoices.filter(function (v) {
+      return matchesTargetLang(v.lang, tc);
     });
+    if (matching.length === 0 && (tc === 'zh_hk' || tc === 'zh_cn')) {
+      matching = state.allVoices.filter(function (v) {
+        return String(v.lang || '').toLowerCase().startsWith('zh');
+      });
+    }
     matching.sort(function (a, b) {
-      const diff = scoreVoice(b, prefix) - scoreVoice(a, prefix);
+      const diff = scoreVoice(b, tc) - scoreVoice(a, tc);
       if (diff !== 0) return diff;
       return String(a.name || '').localeCompare(String(b.name || ''));
     });
@@ -271,7 +293,15 @@
         } else {
           state.playing = false;
           state.paused = false;
-          state.lastError = 'Could not stream studio audio right now. Check your internet connection or try Device Voice.';
+          state.lastError = state.lang === 'ro'
+            ? 'Nu s-a putut reda audio studio acum. Verifică internetul sau încearcă vocea dispozitivului.'
+            : (state.lang === 'fr'
+                ? 'Impossible de lire l’audio studio pour le moment. Vérifiez votre connexion internet.'
+                : (state.lang === 'zh_hk'
+                    ? '暫時無法播放真人錄音，請檢查網絡連線或切換裝置語音。'
+                    : (state.lang === 'zh_cn'
+                        ? '暂时无法播放真人录音，请检查网络连接或切换设备语音。'
+                        : 'Could not stream studio audio right now. Check your internet connection or try Device Voice.')));
           emit('error');
         }
       };
@@ -334,12 +364,20 @@
                 ? 'Aucune voix de lecture n’a répondu dans ce navigateur. Vous pouvez lire l’histoire à haute voix ensemble, ou ouvrir Selah dans Edge, Chrome ou Safari.'
                 : (state.lang === 'ro'
                     ? 'Nicio voce de citire nu a răspuns în acest browser. Puteți citi povestea cu voce tare împreună sau deschide Selah în Edge, Chrome sau Safari.'
-                    : 'No active speech voice responded in this browser. You can read the story aloud together, or open Selah in Edge, Chrome, or Safari for voice read-aloud.'))
+                    : (state.lang === 'zh_hk'
+                        ? '此瀏覽器暫無粵語朗讀語音。建議親子一起朗讀故事，或在 Edge、Chrome 或 Safari 開啟。'
+                        : (state.lang === 'zh_cn'
+                            ? '此浏览器暂无普通话朗读语音。建议亲子一起朗读故事，或在 Edge、Chrome 或 Safari 打开。'
+                            : 'No active speech voice responded in this browser. You can read the story aloud together, or open Selah in Edge, Chrome, or Safari for voice read-aloud.'))))
             : (state.lang === 'ro'
-                ? 'No Romanian device voice is installed in this browser. Try Biblia Cornilescu for built-in Studio MP3 audio, or open in Edge/Safari.'
+                ? 'Nicio voce românească nu este instalată în acest browser. Folosește Biblia Cornilescu pentru audio studio MP3 sau deschide în Edge/Safari.'
                 : (state.lang === 'fr'
-                    ? 'No French device voice responded in this browser. Try selecting a French voice above, opening in Edge/Safari, or tapping Human Audio (YouVersion).'
-                    : 'No active speech voice responded on this browser. Try selecting a different voice above or opening in Edge, Chrome, or Safari.'));
+                    ? 'Aucune voix française n’a répondu dans ce navigateur. Essayez une autre voix ou ouvrez Selah dans Edge ou Safari.'
+                    : (state.lang === 'zh_hk'
+                        ? '此瀏覽器暫無粵語裝置語音。請使用「和合本 (粵語)」收聽內置真人粵語錄音，或在 Edge / Safari 開啟。'
+                        : (state.lang === 'zh_cn'
+                            ? '此浏览器暂无普通话设备语音。请使用“和合本 (简体)”收听内置真人普通话录音，或在 Edge / Safari 打开。'
+                            : 'No active speech voice responded on this browser. Try selecting a different voice above or opening in Edge, Chrome, or Safari.'))));
           emit('error');
           return;
         }
@@ -365,8 +403,20 @@
             ? 'La lecture vocale s’est mise en pause — vous pouvez lire l’histoire à haute voix ensemble !'
             : (state.lang === 'ro'
                 ? 'Citirea cu voce tare s-a oprit — puteți citi povestea împreună!'
-                : 'Story voice paused—you can read the story aloud together!'))
-        : ('Audio narration stopped (' + (errType || 'voice unavailable') + '). Try selecting another voice.');
+                : (state.lang === 'zh_hk'
+                    ? '語音朗讀已暫停 — 歡迎家長與小朋友一起朗讀！'
+                    : (state.lang === 'zh_cn'
+                        ? '语音朗读已暂停 — 欢迎家长与小朋友一起朗读！'
+                        : 'Story voice paused—you can read the story aloud together!'))))
+        : (state.lang === 'ro'
+            ? 'Citirea audio s-a oprit. Încearcă o altă voce sau audio studio.'
+            : (state.lang === 'fr'
+                ? 'La lecture audio s’est arrêtée. Essayez une autre voix.'
+                : (state.lang === 'zh_hk'
+                    ? '朗讀已停止，請嘗試切換其他語音或使用真人錄音。'
+                    : (state.lang === 'zh_cn'
+                        ? '朗读已停止，请尝试切换其他语音或使用真人录音。'
+                        : 'Audio narration stopped (' + (errType || 'voice unavailable') + '). Try selecting another voice.'))));
       emit('error');
     };
 
@@ -409,19 +459,28 @@
     const variant = (ageGroup === 'little' && story.littleOnes) ? story.littleOnes : story.growingKids;
     if (!variant || !Array.isArray(variant.paragraphs)) return false;
 
-    const storyLang = (lang === 'fr' || lang === 'ro') ? lang : 'en';
-    const ttsLang = storyLang === 'fr' ? 'fr-FR' : (storyLang === 'ro' ? 'ro-RO' : 'en-GB');
+    const storyLang = (lang === 'fr' || lang === 'ro' || lang === 'zh_hk' || lang === 'zh_cn') ? lang : 'en';
+    const ttsLang = storyLang === 'fr' ? 'fr-FR'
+      : (storyLang === 'ro' ? 'ro-RO'
+          : (storyLang === 'zh_hk' ? 'zh-HK'
+              : (storyLang === 'zh_cn' ? 'zh-CN' : 'en-GB')));
     const introText = storyLang === 'fr'
       ? (story.title + '. ' + story.refLabel + '.')
       : (storyLang === 'ro'
           ? (story.title + '. ' + story.refLabel + '.')
-          : (story.title + '. From ' + story.refLabel + '.'));
+          : (storyLang === 'zh_hk' || storyLang === 'zh_cn'
+              ? (story.title + '。' + story.refLabel + '。')
+              : (story.title + '. From ' + story.refLabel + '.')));
     const versePrefix = storyLang === 'fr'
       ? 'Verset à retenir, '
-      : (storyLang === 'ro' ? 'Verset de memorat, ' : 'Memory verse, ');
+      : (storyLang === 'ro' ? 'Verset de memorat, '
+          : (storyLang === 'zh_hk' ? '親子背誦金句，'
+              : (storyLang === 'zh_cn' ? '亲子背诵金句，' : 'Memory verse, ')));
     const prayerPrefix = storyLang === 'fr'
       ? 'Prions ensemble. '
-      : (storyLang === 'ro' ? 'Să ne rugăm împreună. ' : 'Let us pray. ');
+      : (storyLang === 'ro' ? 'Să ne rugăm împreună. '
+          : (storyLang === 'zh_hk' ? '我們一起禱告。'
+              : (storyLang === 'zh_cn' ? '我们一起祷告。' : 'Let us pray. ')));
 
     const queue = [];
     queue.push({ kind: 'intro', verseNum: null, paraIdx: -1, text: prepareSpokenText(introText, storyLang) });
@@ -446,7 +505,10 @@
     state.headingTitle = story.title;
     state.lang = storyLang;
     state.ttsLang = ttsLang;
-    state.translationName = storyLang === 'fr' ? 'Histoire enfants' : (storyLang === 'ro' ? 'Poveste copii' : 'Kids Story');
+    state.translationName = storyLang === 'fr' ? 'Histoire enfants'
+      : (storyLang === 'ro' ? 'Poveste copii'
+          : (storyLang === 'zh_hk' ? '兒童聖經故事'
+              : (storyLang === 'zh_cn' ? '儿童圣经故事' : 'Kids Story')));
     state.audioUrl = null;
     state.hasStudioMp3 = false;
     state.externalAudioUrl = null;

@@ -4,7 +4,7 @@
    one refresh), with instant offline cache fallback when disconnected.
    API routes (/api/*) always bypass the cache so Wi-Fi sync stays fresh.
    ============================================================================ */
-const CACHE_NAME = 'selah-shell-v36';
+const CACHE_NAME = 'selah-shell-v41';
 const APP_SHELL = [
   './',
   './index.html',
@@ -19,13 +19,15 @@ const APP_SHELL = [
   './js/voice-nav.js',
   './js/kids-stories-fr.js',
   './js/kids-stories-ro.js',
+  './js/kids-stories-zh.js',
   './js/kids-stories.js',
   './js/qr.js',
   './js/app.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
-  './icons/bible-app.ico'
+  './icons/bible-app.ico',
+  './icons/hope-baptist-logo.jpg'
 ];
 
 self.addEventListener('install', function (event) {

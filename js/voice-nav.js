@@ -35,7 +35,16 @@
 
   function foldText(str) {
     try {
-      return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[ɛƐ]/g, 'e')
+        .replace(/[ɔƆ]/g, 'o')
+        .replace(/[ɖƉ]/g, 'd')
+        .replace(/[ƒƑ]/g, 'f')
+        .replace(/[ŋŊ]/g, 'n')
+        .replace(/[ʋƲ]/g, 'v')
+        .toLowerCase();
     } catch (_e) {
       return String(str || '').toLowerCase();
     }
@@ -52,6 +61,21 @@
     s = s.replace(/\b(?:premier|premiere|un|intai|intii|primul)\s+(?=samuel|rois|chroniques|corinthiens|thessaloniciens|timothee|pierre|jean|imparati|cronici|corinteni|tesaloniceni|timotei|petru|ioan)/gi, '1 ');
     s = s.replace(/\b(?:deuxieme|second|seconde|deux|al\s+doilea|a\s+doua|doi)\s+(?=samuel|rois|chroniques|corinthiens|thessaloniciens|timothee|pierre|jean|imparati|cronici|corinteni|tesaloniceni|timotei|petru|ioan)/gi, '2 ');
     s = s.replace(/\b(?:troisieme|trois|al\s+treilea|a\s+treia|trei)\s+(?=jean|ioan)/gi, '3 ');
+
+    // French & Romanian spoken number words (1–30, common chapter/verse numbers)
+    const frRoNums = [
+      ['vingt trois', '23'], ['vingt deux', '22'], ['vingt et un', '21'], ['vingt quatre', '24'], ['vingt cinq', '25'],
+      ['douazeci si trei', '23'], ['douazeci si doi', '22'], ['douazeci si unu', '21'], ['douazeci si opt', '28'],
+      ['vingt', '20'], ['dix neuf', '19'], ['dix huit', '18'], ['dix sept', '17'], ['seize', '16'], ['quinze', '15'],
+      ['quatorze', '14'], ['treize', '13'], ['douze', '12'], ['onze', '11'], ['dix', '10'], ['neuf', '9'], ['huit', '8'],
+      ['sept', '7'], ['cinq', '5'], ['quatre', '4'], ['trois', '3'], ['deux', '2'],
+      ['douazeci', '20'], ['nouasprezece', '19'], ['optsprezece', '18'], ['saptesprezece', '17'], ['saisprezece', '16'],
+      ['cincisprezece', '15'], ['paisprezece', '14'], ['treisprezece', '13'], ['doisprezece', '12'], ['unsprezece', '11'],
+      ['zece', '10'], ['noua', '9'], ['opt', '8'], ['sapte', '7'], ['sase', '6'], ['cinci', '5'], ['patru', '4'], ['trei', '3'], ['doi', '2'], ['unu', '1']
+    ];
+    for (let r = 0; r < frRoNums.length; r++) {
+      s = s.replace(new RegExp('\\b' + frRoNums[r][0] + '\\b', 'gi'), frRoNums[r][1]);
+    }
 
     // "one hundred [and] twenty three" / "hundred and nineteen" -> "123" / "119"
     const tokens = s.trim().split(/\s+/);
@@ -124,9 +148,104 @@
     return out.join(' ');
   }
 
+  const CJK_DIGITS = { '零': 0, '〇': 0, '一': 1, '二': 2, '兩': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+
+  function parseCjkNumber(str) {
+    if (!str) return null;
+    if (/^\d+$/.test(str)) return Number(str);
+    let total = 0;
+    let cur = 0;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (CJK_DIGITS[ch] !== undefined) {
+        cur = CJK_DIGITS[ch];
+      } else if (ch === '百') {
+        total += (cur || 1) * 100;
+        cur = 0;
+      } else if (ch === '十') {
+        total += (cur || 1) * 10;
+        cur = 0;
+      } else {
+        return null;
+      }
+    }
+    total += cur;
+    return total > 0 ? total : null;
+  }
+
+  function convertCjkNumerals(input) {
+    return String(input || '').replace(/[一二兩两三四五六七八九十百零〇]+/g, function (m) {
+      const n = parseCjkNumber(m);
+      return n !== null ? String(n) : m;
+    });
+  }
+
   function parseCommand(rawTranscript) {
     const raw = String(rawTranscript || '').trim();
     if (!raw) return { type: 'empty', raw: '' };
+
+    // Handle Chinese (Cantonese & Mandarin) voice commands cleanly before Latin folding
+    if (/[\u4E00-\u9FFF]/.test(raw)) {
+      const zhNorm = convertCjkNumerals(raw)
+        .replace(/[？?！!。，,、；;「」『』“”"'\s]+/g, ' ')
+        .trim();
+      const zhAutoListen = /(讀給我聽|读给我听|念給我聽|念给我听|朗讀|朗读|收聽|收听|聽|听)/.test(zhNorm);
+      if (/^(停止|停|唔好讀|不要读|安靜|安静)$/.test(zhNorm)) return { type: 'audio', action: 'stop', raw: raw };
+      if (/^(暫停|暂停)$/.test(zhNorm)) return { type: 'audio', action: 'pause', raw: raw };
+      if (/^(朗讀|朗读|播放|收聽|收听|讀給我聽|读给我听)$/.test(zhNorm)) return { type: 'audio', action: 'play', raw: raw };
+      if (/(下一章|下一篇|下一頁|下一页)/.test(zhNorm)) return { type: 'step', delta: 1, raw: raw };
+      if (/(上一章|上一篇|上一頁|上一页)/.test(zhNorm)) return { type: 'step', delta: -1, raw: raw };
+      if (/(兒童聖經|儿童圣经|兒童故事|儿童故事|聖經故事|圣经故事)/.test(zhNorm)) return { type: 'view', view: 'kids', raw: raw };
+      if (/(放大字|大字|字體大|字体大)/.test(zhNorm)) return { type: 'font', delta: 2, largeUi: true, raw: raw };
+      if (/(縮小字|缩小字|字體小|字体小)/.test(zhNorm)) return { type: 'font', delta: -2, largeUi: false, raw: raw };
+      if (/(夜間模式|夜间模式|深色模式)/.test(zhNorm)) return { type: 'theme', theme: 'night', raw: raw };
+      if (/(簡易模式|简易模式|簡單模式|简单模式|長者模式|长者模式)/.test(zhNorm)) return { type: 'simpleMode', enabled: true, raw: raw };
+      if (/(讀經計劃|读经计划|365)/.test(zhNorm)) return { type: 'view', view: 'plan', raw: raw };
+      if (/(今日讀經|今日读经|今天讀經|今天读经|返回今天|返去今日)/.test(zhNorm)) return { type: 'view', view: 'today', autoListen: zhAutoListen, raw: raw };
+
+      const zhCleaned = zhNorm
+        .replace(/^(?:請|请|麻煩|麻烦|唔該|帮我|幫我|可以|我要|我想)+/g, '')
+        .replace(/^(?:帶我去|带我去|去到|去|打開|打开|開|开|跳到|翻到|讀給我聽|读给我听|朗讀|朗读|聽|听|看|查)+/g, '')
+        .replace(/(?:給我聽|给我听|多謝|谢谢|謝謝)$/g, '')
+        .trim();
+
+      const API = global.BibleAPI;
+      if (API && typeof API.parseScriptureReference === 'function') {
+        const ref = API.parseScriptureReference(zhCleaned);
+        if (ref) {
+          return {
+            type: 'scripture',
+            bookId: ref.bookId,
+            bookName: ref.bookName,
+            chapter: ref.chapter,
+            verse: ref.verse || null,
+            label: ref.label,
+            autoListen: zhAutoListen,
+            raw: raw
+          };
+        }
+        if (typeof API.searchBooks === 'function') {
+          const books = API.searchBooks(zhCleaned, 1);
+          if (books && books.length > 0 && zhCleaned.length <= 8) {
+            const bk = books[0];
+            return {
+              type: 'scripture',
+              bookId: bk.id,
+              bookName: bk.name,
+              chapter: 1,
+              verse: null,
+              label: bk.chapters === 1 ? bk.name : (bk.name + ' 1'),
+              autoListen: zhAutoListen,
+              raw: raw
+            };
+          }
+        }
+      }
+      if (zhCleaned.length >= 2) {
+        return { type: 'search', query: zhCleaned, raw: raw };
+      }
+      return { type: 'unknown', raw: raw };
+    }
 
     const folded = foldText(raw)
       .replace(/[?!.,;"'’‘«»()\-–—]/g, ' ')
@@ -169,6 +288,9 @@
     }
     if (/\b(light mode|day mode|parchment|mode clair|mod luminos)\b/.test(folded)) {
       return { type: 'theme', theme: 'parchment', raw: raw };
+    }
+    if (/\b(easy mode|simple mode|senior mode|mode facile|mode simple|mod simplu)\b/.test(folded)) {
+      return { type: 'simpleMode', enabled: true, raw: raw };
     }
 
     // Navigation views
@@ -298,6 +420,8 @@
   function getSpeechLang(uiLang) {
     if (uiLang === 'fr') return 'fr-FR';
     if (uiLang === 'ro') return 'ro-RO';
+    if (uiLang === 'zh_hk') return 'zh-HK';
+    if (uiLang === 'zh_cn') return 'zh-CN';
     return 'en-GB';
   }
 

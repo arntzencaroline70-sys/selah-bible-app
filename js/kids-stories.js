@@ -1062,7 +1062,7 @@
   function getLocalized(storyOrId, lang) {
     const base = typeof storyOrId === 'string' ? (STORY_MAP[storyOrId] || STORIES[0]) : storyOrId;
     if (!base) return null;
-    const code = (lang === 'fr' || lang === 'ro') ? lang : 'en';
+    const code = (lang === 'fr' || lang === 'ro' || lang === 'zh_hk' || lang === 'zh_cn') ? lang : 'en';
     const pack = global.KidsStoriesI18n && global.KidsStoriesI18n[code];
     const loc = pack && pack[base.id];
     if (!loc) return base;

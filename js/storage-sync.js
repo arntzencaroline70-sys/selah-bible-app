@@ -26,6 +26,7 @@
       kidsAgeGroup: 'growing',
       uiLang: 'auto',
       largeUi: false,
+      simpleMode: false,
       kidsSafeMode: false,
       updatedAt: 0
     };
@@ -101,10 +102,11 @@
     if (rawSettings.kidsAgeGroup === 'little' || rawSettings.kidsAgeGroup === 'growing') {
       out.kidsAgeGroup = rawSettings.kidsAgeGroup;
     }
-    if (rawSettings.uiLang === 'auto' || rawSettings.uiLang === 'en' || rawSettings.uiLang === 'fr' || rawSettings.uiLang === 'ro' || rawSettings.uiLang === 'tw' || rawSettings.uiLang === 'ee') {
+    if (rawSettings.uiLang === 'auto' || rawSettings.uiLang === 'en' || rawSettings.uiLang === 'fr' || rawSettings.uiLang === 'ro' || rawSettings.uiLang === 'zh_hk' || rawSettings.uiLang === 'zh_cn' || rawSettings.uiLang === 'tw' || rawSettings.uiLang === 'ee') {
       out.uiLang = rawSettings.uiLang;
     }
     if (rawSettings.largeUi !== undefined) out.largeUi = Boolean(rawSettings.largeUi);
+    if (rawSettings.simpleMode !== undefined) out.simpleMode = Boolean(rawSettings.simpleMode);
     if (rawSettings.kidsSafeMode !== undefined) out.kidsSafeMode = Boolean(rawSettings.kidsSafeMode);
     if (rawSettings.updatedAt !== undefined) out.updatedAt = Number(rawSettings.updatedAt) || 0;
     return out;
@@ -276,10 +278,12 @@
       const langs = (global.navigator && Array.isArray(global.navigator.languages) && global.navigator.languages.length)
         ? global.navigator.languages
         : [global.navigator && global.navigator.language];
-      for (let i = 0; i < langs.length; i++) {
+        for (let i = 0; i < langs.length; i++) {
         const code = String(langs[i] || '').toLowerCase();
         if (code.startsWith('fr')) return 'FR_LSG';
         if (code.startsWith('ro')) return 'RON_COR';
+        if (code.startsWith('yue') || code.indexOf('zh-hk') === 0 || code.indexOf('zh-mo') === 0 || code.indexOf('zh-tw') === 0 || code.indexOf('zh-hant') === 0) return 'ZH_HK_CUV';
+        if (code.startsWith('zh')) return 'ZH_CN_CUV';
         if (code.startsWith('en')) return 'WEB';
       }
     } catch (_e) {}

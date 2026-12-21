@@ -27,6 +27,23 @@
           <div class="brand-sub" data-i18n="brandSub">Pause • Read • Reflect</div>
         </div>
       </div>
+      <div class="sidebar-church-strip" id="sidebar-church-card">
+        <div class="church-inline-pill sidebar-church-pill">
+          <a class="church-logo-link" id="sidebar-church-logo-link" data-church-link="1" href="https://www.hbchurch.org.uk/" target="_blank" rel="noopener noreferrer" title="Hope Baptist Church — Visit hbchurch.org.uk">
+            <span class="church-logo-frame church-inline-frame">
+              <img src="./icons/hope-baptist-logo.jpg" alt="Hope Baptist Church" class="church-inline-logo" width="66" height="35">
+            </span>
+          </a>
+          <span class="church-inline-meta">
+            <span class="church-inline-name">Hope Baptist</span>
+            <span class="church-inline-links">
+              <a class="church-inline-url" id="sidebar-church-link" data-church-link="1" href="https://www.hbchurch.org.uk/" target="_blank" rel="noopener noreferrer" data-i18n="churchWebsiteShort">Website ↗</a>
+              <span class="church-link-sep" aria-hidden="true">•</span>
+              <a class="church-inline-url church-sermons-url" id="sidebar-sermons-link" data-sermons-link="1" href="https://www.youtube.com/@hopebaptistchurch8939/videos" target="_blank" rel="noopener noreferrer" title="Latest Sermons on YouTube" data-i18n="churchSermonsShort">▶ Sermons ↗</a>
+            </span>
+          </span>
+        </div>
+      </div>
 
       <div class="sidebar-progress-card" id="sidebar-progress-card">
         <div class="ring-wrap">
@@ -87,10 +104,15 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
           <span data-i18n="shareAppBtn">Share App</span>
         </button>
-        <button class="btn btn-secondary btn-sm sidebar-access-btn" id="btn-sidebar-large-ui" type="button" aria-pressed="false">
-          <span aria-hidden="true">A+</span>
-          <span data-i18n="largePrintLabel">Large Print</span>
-        </button>
+        <div class="sidebar-access-row">
+          <button class="btn btn-secondary btn-sm sidebar-access-btn" id="btn-sidebar-large-ui" type="button" aria-pressed="false">
+            <span aria-hidden="true">A+</span>
+            <span data-i18n="largePrintLabel">Large Print</span>
+          </button>
+          <button class="btn btn-secondary btn-sm sidebar-access-btn" id="btn-sidebar-simple-mode" type="button" aria-pressed="false">
+            <span data-i18n="easyModeLabel">Easy Mode</span>
+          </button>
+        </div>
         <div class="sync-status-pill" id="sidebar-sync-pill" title="Sync status">
           <span class="status-dot" id="sync-dot"></span>
           <span id="sync-status-text">Local storage</span>
@@ -112,9 +134,21 @@
       <header class="mobile-header" id="mobile-header">
         <div class="mobile-header-left">
           <img src="./icons/icon-192.png" alt="" class="mobile-brand-icon" width="28" height="28">
-          <span class="mobile-title" id="mobile-header-title">Selah - Bible App</span>
+          <span class="mobile-title" id="mobile-header-title">Selah</span>
+          <span class="header-brand-divider" aria-hidden="true"></span>
+          <a class="church-inline-pill mobile-church-pill" id="mobile-church-link" data-church-link="1" href="https://www.hbchurch.org.uk/" target="_blank" rel="noopener noreferrer" title="Hope Baptist Church — Visit hbchurch.org.uk" aria-label="Hope Baptist Church — hbchurch.org.uk">
+            <span class="church-logo-frame church-inline-frame">
+              <img src="./icons/hope-baptist-logo.jpg" alt="Hope Baptist Church" class="church-inline-logo" width="60" height="32">
+            </span>
+            <span class="church-inline-url mobile-church-url">hbchurch.org.uk ↗</span>
+          </a>
+          <a class="church-inline-pill mobile-sermons-pill" id="mobile-sermons-link" data-sermons-link="1" href="https://www.youtube.com/@hopebaptistchurch8939/videos" target="_blank" rel="noopener noreferrer" title="Hope Baptist Church — Latest Sermons (YouTube)" aria-label="Latest Church Sermons on YouTube">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+            <span class="mobile-sermons-label" data-i18n="churchSermonsWord">Sermons</span>
+          </a>
         </div>
         <div class="mobile-header-right">
+          <button type="button" class="mobile-conc-pill mobile-easy-home-pill hidden" id="btn-mobile-easy-home" data-i18n="easyBackToToday">← Back to Today</button>
           <button type="button" class="mobile-conc-pill mobile-voice-pill" id="btn-mobile-voice" title="Speak to open a chapter" aria-label="Speak to open a chapter">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
             <span data-i18n="voiceSpeakBtn">Speak</span>
@@ -132,6 +166,8 @@
           </button>
         </div>
       </header>
+
+      <button type="button" class="btn btn-primary floating-exit-focus" id="btn-floating-exit-focus" data-i18n="readerExitFocus">Exit Full Screen</button>
 
       <main class="main-content" id="main-content" tabindex="-1">
         <!-- App Update Ready Banner (shown when a newer version is installed in the background) -->
@@ -282,7 +318,7 @@
           <input type="number" inputmode="numeric" id="parent-gate-input" class="text-input" autocomplete="off" style="width:100%;margin-bottom:12px;" placeholder="0">
           <p id="parent-gate-error" class="hidden" style="margin:0 0 10px;font-size:13px;color:var(--accent);font-weight:600;"></p>
           <div class="drawer-note-footer">
-            <button type="button" class="btn btn-secondary" id="btn-cancel-parent-gate" data-i18n="doneBtn">Cancel</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-parent-gate" data-i18n="cancelBtn">Cancel</button>
             <button type="submit" class="btn btn-primary" id="btn-confirm-parent-gate" data-i18n="kidsSafeOffBtn">Unlock</button>
           </div>
         </form>
@@ -350,6 +386,7 @@
   <script src="./js/voice-nav.js"></script>
   <script src="./js/kids-stories-fr.js"></script>
   <script src="./js/kids-stories-ro.js"></script>
+  <script src="./js/kids-stories-zh.js"></script>
   <script src="./js/kids-stories.js"></script>
   <script src="./js/qr.js"></script>
   <script src="./js/app.js"></script>
