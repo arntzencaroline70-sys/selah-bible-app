@@ -330,7 +330,11 @@
           state.currentIndex = -1;
           state.currentVerseNum = null;
           state.lastError = state.isStory
-            ? 'No active speech voice responded in this browser. You can read the story aloud together, or open Selah in Edge, Chrome, or Safari for voice read-aloud.'
+            ? (state.lang === 'fr'
+                ? 'Aucune voix de lecture n’a répondu dans ce navigateur. Vous pouvez lire l’histoire à haute voix ensemble, ou ouvrir Selah dans Edge, Chrome ou Safari.'
+                : (state.lang === 'ro'
+                    ? 'Nicio voce de citire nu a răspuns în acest browser. Puteți citi povestea cu voce tare împreună sau deschide Selah în Edge, Chrome sau Safari.'
+                    : 'No active speech voice responded in this browser. You can read the story aloud together, or open Selah in Edge, Chrome, or Safari for voice read-aloud.'))
             : (state.lang === 'ro'
                 ? 'No Romanian device voice is installed in this browser. Try Biblia Cornilescu for built-in Studio MP3 audio, or open in Edge/Safari.'
                 : (state.lang === 'fr'
@@ -356,7 +360,13 @@
       if (errType === 'canceled' || errType === 'interrupted') return;
       state.playing = false;
       state.paused = false;
-      state.lastError = 'Audio narration stopped (' + (errType || 'voice unavailable') + '). Try selecting another voice.';
+      state.lastError = state.isStory
+        ? (state.lang === 'fr'
+            ? 'La lecture vocale s’est mise en pause — vous pouvez lire l’histoire à haute voix ensemble !'
+            : (state.lang === 'ro'
+                ? 'Citirea cu voce tare s-a oprit — puteți citi povestea împreună!'
+                : 'Story voice paused—you can read the story aloud together!'))
+        : ('Audio narration stopped (' + (errType || 'voice unavailable') + '). Try selecting another voice.');
       emit('error');
     };
 
@@ -391,7 +401,7 @@
     }
   }
 
-  function startStory(story, ageGroup) {
+  function startStory(story, ageGroup, lang) {
     if (!ttsSupported || !story) return false;
     destroyMp3();
     cancelSpeech();
@@ -399,17 +409,31 @@
     const variant = (ageGroup === 'little' && story.littleOnes) ? story.littleOnes : story.growingKids;
     if (!variant || !Array.isArray(variant.paragraphs)) return false;
 
+    const storyLang = (lang === 'fr' || lang === 'ro') ? lang : 'en';
+    const ttsLang = storyLang === 'fr' ? 'fr-FR' : (storyLang === 'ro' ? 'ro-RO' : 'en-GB');
+    const introText = storyLang === 'fr'
+      ? (story.title + '. ' + story.refLabel + '.')
+      : (storyLang === 'ro'
+          ? (story.title + '. ' + story.refLabel + '.')
+          : (story.title + '. From ' + story.refLabel + '.'));
+    const versePrefix = storyLang === 'fr'
+      ? 'Verset à retenir, '
+      : (storyLang === 'ro' ? 'Verset de memorat, ' : 'Memory verse, ');
+    const prayerPrefix = storyLang === 'fr'
+      ? 'Prions ensemble. '
+      : (storyLang === 'ro' ? 'Să ne rugăm împreună. ' : 'Let us pray. ');
+
     const queue = [];
-    queue.push({ kind: 'intro', verseNum: null, paraIdx: -1, text: prepareSpokenText(story.title + '. From ' + story.refLabel + '.', 'en') });
+    queue.push({ kind: 'intro', verseNum: null, paraIdx: -1, text: prepareSpokenText(introText, storyLang) });
     for (let i = 0; i < variant.paragraphs.length; i++) {
-      const clean = prepareSpokenText(variant.paragraphs[i], 'en');
+      const clean = prepareSpokenText(variant.paragraphs[i], storyLang);
       if (clean) queue.push({ kind: 'story-para', verseNum: null, paraIdx: i, text: clean });
     }
     if (story.memoryVerse && story.memoryVerse.text) {
-      queue.push({ kind: 'story-verse', verseNum: null, paraIdx: -2, text: 'Memory verse, ' + story.memoryVerse.ref + ': ' + prepareSpokenText(story.memoryVerse.text, 'en') });
+      queue.push({ kind: 'story-verse', verseNum: null, paraIdx: -2, text: versePrefix + story.memoryVerse.ref + ': ' + prepareSpokenText(story.memoryVerse.text, storyLang) });
     }
     if (variant.prayer) {
-      queue.push({ kind: 'story-prayer', verseNum: null, paraIdx: -3, text: 'Let us pray. ' + prepareSpokenText(variant.prayer, 'en') });
+      queue.push({ kind: 'story-prayer', verseNum: null, paraIdx: -3, text: prayerPrefix + prepareSpokenText(variant.prayer, storyLang) });
     }
 
     state.isStory = true;
@@ -420,9 +444,9 @@
     state.chapter = null;
     state.unitId = null;
     state.headingTitle = story.title;
-    state.lang = 'en';
-    state.ttsLang = 'en-GB';
-    state.translationName = 'Kids Story';
+    state.lang = storyLang;
+    state.ttsLang = ttsLang;
+    state.translationName = storyLang === 'fr' ? 'Histoire enfants' : (storyLang === 'ro' ? 'Poveste copii' : 'Kids Story');
     state.audioUrl = null;
     state.hasStudioMp3 = false;
     state.externalAudioUrl = null;
@@ -430,7 +454,7 @@
     state.mode = 'tts';
     state.lastError = null;
     state.consecutiveFastEnds = 0;
-    filterVoicesForLang('en');
+    filterVoicesForLang(storyLang);
     state.queue = queue;
     state.currentIndex = 0;
     state.playing = true;

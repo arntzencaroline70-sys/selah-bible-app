@@ -1059,9 +1059,39 @@
   const STORY_MAP = Object.create(null);
   STORIES.forEach(function (s) { STORY_MAP[s.id] = s; });
 
+  function getLocalized(storyOrId, lang) {
+    const base = typeof storyOrId === 'string' ? (STORY_MAP[storyOrId] || STORIES[0]) : storyOrId;
+    if (!base) return null;
+    const code = (lang === 'fr' || lang === 'ro') ? lang : 'en';
+    const pack = global.KidsStoriesI18n && global.KidsStoriesI18n[code];
+    const loc = pack && pack[base.id];
+    if (!loc) return base;
+    return {
+      id: base.id,
+      number: base.number,
+      testament: base.testament,
+      bookId: base.bookId,
+      chapter: base.chapter,
+      color: base.color,
+      title: loc.title || base.title,
+      subtitle: loc.subtitle || base.subtitle,
+      refLabel: loc.refLabel || base.refLabel,
+      littleOnes: loc.littleOnes || base.littleOnes,
+      growingKids: loc.growingKids || base.growingKids,
+      memoryVerse: loc.memoryVerse || base.memoryVerse,
+      talkQuestions: loc.talkQuestions || base.talkQuestions
+    };
+  }
+
+  function getAllLocalized(lang) {
+    return STORIES.map(function (s) { return getLocalized(s, lang); });
+  }
+
   global.KidsStories = {
     STORIES: STORIES,
     STORY_MAP: STORY_MAP,
-    getById: function (id) { return STORY_MAP[id] || STORIES[0]; }
+    getById: function (id) { return STORY_MAP[id] || STORIES[0]; },
+    getLocalized: getLocalized,
+    getAllLocalized: getAllLocalized
   };
 })(window);

@@ -12,6 +12,7 @@
   const Store = global.StorageSync;
   const I18n = global.AppI18n;
   const Audio = global.AudioReader;
+  const Voice = global.VoiceNav;
   const Stories = global.KidsStories;
   const QR = global.QRCodeGen;
 
@@ -80,6 +81,8 @@
     })(),
     swRegistration: null,
     updateReady: false,
+    parentGateAnswer: null,
+    confirmActionFn: null,
     lastFocusedEl: null,
     offlineAbort: null,
     offlineProgress: { completed: 0, total: 0, downloaded: 0, failed: 0 },
@@ -147,6 +150,31 @@
     }
   }
 
+  function getShareableKidsUrl(storyId) {
+    const base = getShareableAppUrl();
+    const s = Store.getSettings();
+    const activeLang = API.getLanguageOptionForTranslation(s.translation);
+    const langParam = activeLang && activeLang.id && activeLang.id !== 'en' ? activeLang.id : '';
+    const params = [];
+    if (langParam) params.push('lang=' + encodeURIComponent(langParam));
+    params.push('view=kids');
+    if (storyId && Stories && Stories.STORY_MAP[storyId]) {
+      params.push('story=' + encodeURIComponent(storyId));
+    }
+    return base + '?' + params.join('&');
+  }
+
+  function shareKidsStoriesLink(storyId) {
+    const url = getShareableKidsUrl(storyId);
+    const title = 'Selah - ' + tr('kidsTitle');
+    const text = tr('kidsSub');
+    if (navigator.share && typeof navigator.share === 'function') {
+      navigator.share({ title: title, text: text, url: url }).catch(function () {});
+    } else {
+      copyText(url, tr('kidsLinkCopiedToast'));
+    }
+  }
+
   function applyStaticI18nToDOM() {
     const lang = getUiLang();
     document.documentElement.setAttribute('lang', lang);
@@ -154,6 +182,269 @@
       const k = el.getAttribute('data-i18n');
       if (k) el.textContent = tr(k);
     });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+      const k = el.getAttribute('data-i18n-placeholder');
+      if (k) el.setAttribute('placeholder', tr(k));
+    });
+    const titles = {
+      today: 'Selah',
+      reader: tr('navReadShort'),
+      plan: tr('navPlanShort'),
+      timeline: tr('navBooksShort'),
+      concordance: tr('navSearchShort'),
+      kids: tr('navKidsShort'),
+      notes: tr('navSavedShort'),
+      sync: tr('navPhoneShort')
+    };
+    const mTitle = document.getElementById('mobile-header-title');
+    if (mTitle) mTitle.textContent = titles[ui.currentView] || 'Selah';
+  }
+
+  function openParentGate() {
+    const a = 4 + Math.floor(Math.random() * 6);
+    const b = 3 + Math.floor(Math.random() * 6);
+    ui.parentGateAnswer = a + b;
+    const modal = document.getElementById('parent-gate-modal');
+    const qEl = document.getElementById('parent-gate-question');
+    const inp = document.getElementById('parent-gate-input');
+    const errEl = document.getElementById('parent-gate-error');
+    if (!modal || !qEl || !inp) return;
+    qEl.textContent = tr('parentGatePrompt', { a: a, b: b });
+    inp.value = '';
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+    ui.lastFocusedEl = document.activeElement;
+    modal.classList.remove('hidden');
+    setTimeout(function () { inp.focus(); }, 30);
+  }
+
+  function closeParentGate() {
+    const modal = document.getElementById('parent-gate-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    ui.parentGateAnswer = null;
+    if (ui.lastFocusedEl && typeof ui.lastFocusedEl.focus === 'function') {
+      try { ui.lastFocusedEl.focus(); } catch (_e) {}
+    }
+    ui.lastFocusedEl = null;
+  }
+
+  function toggleKidsSafeMode() {
+    const s = Store.getSettings();
+    if (!s.kidsSafeMode) {
+      Store.updateSettings({ kidsSafeMode: true });
+      showToast(tr('kidsSafeBanner'));
+      return;
+    }
+    openParentGate();
+  }
+
+  function openConfirmModal(message, onConfirm) {
+    ui.confirmActionFn = typeof onConfirm === 'function' ? onConfirm : null;
+    const modal = document.getElementById('confirm-action-modal');
+    const bodyEl = document.getElementById('confirm-action-body');
+    if (!modal || !bodyEl) {
+      if (ui.confirmActionFn && window.confirm(message)) ui.confirmActionFn();
+      return;
+    }
+    bodyEl.textContent = message;
+    ui.lastFocusedEl = document.activeElement;
+    modal.classList.remove('hidden');
+    const cancelBtn = document.getElementById('btn-cancel-confirm');
+    if (cancelBtn) setTimeout(function () { cancelBtn.focus(); }, 30);
+  }
+
+  function closeConfirmModal() {
+    const modal = document.getElementById('confirm-action-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    ui.confirmActionFn = null;
+    if (ui.lastFocusedEl && typeof ui.lastFocusedEl.focus === 'function') {
+      try { ui.lastFocusedEl.focus(); } catch (_e) {}
+    }
+    ui.lastFocusedEl = null;
+  }
+
+  function setVoiceUiState(isListening, statusMsg, transcript) {
+    const micBtn = document.getElementById('btn-voice-mic-toggle');
+    const statusEl = document.getElementById('voice-status-text');
+    const txEl = document.getElementById('voice-transcript-box');
+    if (micBtn) {
+      micBtn.classList.toggle('is-listening', Boolean(isListening));
+      micBtn.setAttribute('aria-pressed', isListening ? 'true' : 'false');
+    }
+    if (statusEl && statusMsg) statusEl.textContent = statusMsg;
+    if (txEl) {
+      if (transcript) {
+        txEl.textContent = '“' + transcript + '”';
+        txEl.classList.remove('hidden');
+      } else {
+        txEl.textContent = '';
+        txEl.classList.add('hidden');
+      }
+    }
+  }
+
+  function executeVoiceCommand(cmd, transcript) {
+    if (!cmd || cmd.type === 'empty') return;
+    if (cmd.type === 'unknown') {
+      setVoiceUiState(false, tr('voiceUnrecognized'), transcript || '');
+      return;
+    }
+    closeVoiceModal();
+
+    if (cmd.type === 'scripture') {
+      if (cmd.autoListen) ui.autoStartAudio = true;
+      openReader(cmd.bookId, cmd.chapter, cmd.verse || null, null);
+      showToast((cmd.autoListen ? '▶ ' : '') + cmd.label);
+      return;
+    }
+    if (cmd.type === 'view') {
+      if (cmd.view === 'today' && cmd.autoListen) {
+        ui.autoStartAudio = true;
+        openDayInReader(Plan.getTodayDayNumber(new Date()));
+        showToast(tr('todayHeading'));
+        return;
+      }
+      switchView(cmd.view);
+      if (cmd.view === 'sync') {
+        refreshCacheCount();
+        Store.fetchServerInfo().then(function () { renderSyncView(); });
+      }
+      return;
+    }
+    if (cmd.type === 'audio') {
+      if (!Audio || !Audio.isSupported()) {
+        showToast('Audio narration is not available in this browser.');
+        return;
+      }
+      if (cmd.action === 'stop') {
+        Audio.stop(true);
+        showToast('Audio stopped.');
+      } else if (cmd.action === 'pause') {
+        Audio.pause();
+        showToast('Audio paused.');
+      } else {
+        if (ui.currentView !== 'reader') {
+          ui.autoStartAudio = true;
+          openDayInReader(ui.selectedDayNumber);
+        } else {
+          startAudioNarration(null);
+        }
+      }
+      return;
+    }
+    if (cmd.type === 'step') {
+      if (ui.currentView !== 'reader') {
+        openDayInReader(ui.selectedDayNumber);
+        return;
+      }
+      const adj = getAdjacentChapter(ui.readerBookId, ui.readerChapter, cmd.delta > 0 ? 1 : -1);
+      if (adj) {
+        openReader(adj.bookId, adj.chapter, null, null);
+        const bk = Data.BOOK_MAP[adj.bookId];
+        showToast((bk ? bk.name : adj.bookId) + ' ' + adj.chapter);
+      }
+      return;
+    }
+    if (cmd.type === 'font') {
+      const cur = Store.getSettings();
+      const nextFs = Math.max(15, Math.min(27, (cur.fontSize || 19) + cmd.delta));
+      Store.updateSettings({ fontSize: nextFs, largeUi: Boolean(cmd.largeUi) });
+      showToast(tr('readerTextBtn') + ': ' + nextFs + 'px');
+      return;
+    }
+    if (cmd.type === 'theme') {
+      Store.updateSettings({ theme: cmd.theme });
+      return;
+    }
+    if (cmd.type === 'search' && cmd.query) {
+      switchView('concordance');
+      runConcordanceSearch(cmd.query, false);
+      return;
+    }
+    showToast(transcript ? ('“' + transcript + '”') : tr('voiceNoSpeechNote'));
+  }
+
+  function startVoiceListening() {
+    if (!Voice || !Voice.isSupported()) {
+      setVoiceUiState(false, tr('voiceUnsupportedNote'), '');
+      return;
+    }
+    if (Audio && Audio.isSupported() && Audio.getSnapshot().playing) {
+      Audio.pause();
+    }
+    setVoiceUiState(true, tr('voiceListening'), '');
+    Voice.start({
+      lang: getUiLang(),
+      onStart: function () {
+        setVoiceUiState(true, tr('voiceListening'), '');
+      },
+      onInterim: function (txt) {
+        setVoiceUiState(true, tr('voiceListening'), txt);
+      },
+      onResult: function (transcript, cmd) {
+        setVoiceUiState(false, transcript, transcript);
+        executeVoiceCommand(cmd, transcript);
+      },
+      onEndNoMatch: function () {
+        setVoiceUiState(false, tr('voiceNoSpeechNote'), '');
+      },
+      onError: function (code) {
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          setVoiceUiState(false, tr('voiceDeniedNote'), '');
+        } else if (code === 'no-speech') {
+          setVoiceUiState(false, tr('voiceNoSpeechNote'), '');
+        } else if (code === 'unsupported') {
+          setVoiceUiState(false, tr('voiceUnsupportedNote'), '');
+        } else {
+          setVoiceUiState(false, tr('voiceNoSpeechNote'), '');
+        }
+      }
+    });
+  }
+
+  function openVoiceModal(autoStartMic) {
+    const modal = document.getElementById('voice-nav-modal');
+    if (!modal) return;
+    ui.lastFocusedEl = document.activeElement;
+    const inp = document.getElementById('voice-fallback-input');
+    if (inp) inp.value = '';
+    modal.classList.remove('hidden');
+
+    if (Voice && Voice.isSupported() && autoStartMic !== false) {
+      startVoiceListening();
+    } else if (!Voice || !Voice.isSupported()) {
+      setVoiceUiState(false, tr('voiceUnsupportedNote'), '');
+    } else {
+      setVoiceUiState(false, tr('voiceTapToSpeak'), '');
+    }
+    const micBtn = document.getElementById('btn-voice-mic-toggle');
+    if (micBtn) setTimeout(function () { micBtn.focus(); }, 30);
+  }
+
+  function closeVoiceModal() {
+    if (Voice) Voice.stop();
+    setVoiceUiState(false, tr('voiceTapToSpeak'), '');
+    const modal = document.getElementById('voice-nav-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    if (ui.lastFocusedEl && typeof ui.lastFocusedEl.focus === 'function') {
+      try { ui.lastFocusedEl.focus(); } catch (_e) {}
+    }
+    ui.lastFocusedEl = null;
+  }
+
+  function buildKidsSafeBannerHtml() {
+    if (!Store.getSettings().kidsSafeMode) return '';
+    return (
+      '<div class="kids-safe-banner" role="status">' +
+        '<span>' + esc(tr('kidsSafeBanner')) + '</span>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-toggle-kids-safe="1">' + esc(tr('kidsSafeOffBtn')) + '</button>' +
+      '</div>'
+    );
   }
 
   let toastTimer = null;
@@ -185,10 +476,18 @@
     }
 
     document.documentElement.setAttribute('data-theme', s.theme || 'parchment');
+    document.documentElement.setAttribute('data-large-ui', s.largeUi ? 'true' : 'false');
     document.documentElement.style.setProperty('--reader-font-size', (s.fontSize || 19) + 'px');
     document.documentElement.style.setProperty('--reader-line-height', String(s.lineHeight || 1.82));
     document.body.classList.toggle('hide-verse-nums', !s.showVerseNumbers);
     document.body.classList.toggle('no-red-letter', !s.redLetter);
+    document.body.classList.toggle('kids-safe-mode', Boolean(s.kidsSafeMode));
+
+    const largeBtn = document.getElementById('btn-sidebar-large-ui');
+    if (largeBtn) {
+      largeBtn.classList.toggle('active', Boolean(s.largeUi));
+      largeBtn.setAttribute('aria-pressed', s.largeUi ? 'true' : 'false');
+    }
 
     const metaTheme = document.getElementById('meta-theme-color');
     if (metaTheme) {
@@ -405,6 +704,10 @@
         '<form class="quick-jump-form" id="' + prefix + '-jump-form" autocomplete="off">' +
           '<svg class="quick-jump-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>' +
           '<input type="search" class="quick-jump-input" id="' + prefix + '-jump-input" aria-label="Find a Bible book, chapter, or verse" placeholder="' + esc(tr('quickFindPlaceholder')) + '">' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-open-voice="1" aria-label="' + esc(tr('voiceModalTitle')) + '" title="' + esc(tr('voiceModalTitle')) + '">' +
+            '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg> ' +
+            esc(tr('voiceSpeakBtn')) +
+          '</button>' +
           '<button type="submit" class="btn btn-primary btn-sm">' + esc(tr('goBtn')) + '</button>' +
         '</form>' +
         '<div class="quick-jump-dropdown hidden" id="' + prefix + '-jump-dropdown" role="listbox" aria-label="Matching Bible books and verses"></div>' +
@@ -627,17 +930,17 @@
     });
 
     const titles = {
-      today: 'Selah - Bible App',
-      reader: tr('navReader'),
-      plan: tr('navPlan'),
-      timeline: tr('navTimeline'),
-      concordance: tr('navConcordance'),
+      today: 'Selah',
+      reader: tr('navReadShort'),
+      plan: tr('navPlanShort'),
+      timeline: tr('navBooksShort'),
+      concordance: tr('navSearchShort'),
       kids: tr('navKidsShort'),
-      notes: tr('navNotes'),
-      sync: tr('navSync')
+      notes: tr('navSavedShort'),
+      sync: tr('navPhoneShort')
     };
     const mTitle = document.getElementById('mobile-header-title');
-    if (mTitle) mTitle.textContent = titles[viewName] || 'Selah - Bible App';
+    if (mTitle) mTitle.textContent = titles[viewName] || 'Selah';
 
     const mConcBtn = document.getElementById('btn-mobile-concordance');
     if (mConcBtn) mConcBtn.classList.toggle('active', viewName === 'concordance');
@@ -822,8 +1125,8 @@
     }).join('') +
       '<a class="ext-link-pill" href="' + esc(API.getYouVersionUrl(firstCh.bookId, firstCh.chapter)) + '" target="_blank" rel="noopener noreferrer">YouVersion</a>';
 
-    let paceTitle = 'Ready to Begin';
-    let paceSub = 'Start today or jump to Jan 1';
+    let paceTitle = tr('paceReady');
+    let paceSub = tr('paceStartSub');
     if (stats.completedDays === 365) {
       paceTitle = 'Finished!';
       paceSub = 'Full year complete';
@@ -837,8 +1140,8 @@
         paceTitle = '+' + ahead + ' day' + (ahead === 1 ? '' : 's');
         paceSub = 'Ahead of schedule';
       } else {
-        paceTitle = 'On Track';
-        paceSub = 'Right with the calendar';
+        paceTitle = tr('paceOnTrack');
+        paceSub = tr('paceOnTrackSub');
       }
     }
 
@@ -857,20 +1160,21 @@
             '<p class="setup-defaults-sub">' + esc(tr('welcomeSub')) + '</p>' +
           '</div>' +
           buildLanguagePickerHtml('setup', settings.translation) +
-          '<div class="setup-defaults-grid" style="margin-top:12px;">' +
-            '<div class="switcher-field">' +
-              '<label class="switcher-label" for="setup-tr-select">' + esc(tr('bibleVersionLabel')) + '</label>' +
-              '<select class="select-input select-compact" id="setup-tr-select" style="width:100%;">' + trOpts + '</select>' +
-            '</div>' +
-            '<div class="switcher-field">' +
-              '<label class="switcher-label" for="setup-plan-select">' + esc(tr('readingPlanLabel')) + '</label>' +
-              '<select class="select-input select-compact" id="setup-plan-select" style="width:100%;">' + planOpts + '</select>' +
-            '</div>' +
-          '</div>' +
+          (ui.planOptionsOpen
+            ? '<div class="setup-defaults-grid" style="margin-top:12px;">' +
+                '<div class="switcher-field">' +
+                  '<label class="switcher-label" for="setup-tr-select">' + esc(tr('bibleVersionLabel')) + '</label>' +
+                  '<select class="select-input select-compact" id="setup-tr-select" style="width:100%;">' + trOpts + '</select>' +
+                '</div>' +
+                '<div class="switcher-field">' +
+                  '<label class="switcher-label" for="setup-plan-select">' + esc(tr('readingPlanLabel')) + '</label>' +
+                  '<select class="select-input select-compact" id="setup-plan-select" style="width:100%;">' + planOpts + '</select>' +
+                '</div>' +
+              '</div>'
+            : '') +
           '<div class="setup-defaults-footer">' +
-            '<span style="font-size:12.5px;color:var(--ink-muted);">' + esc(tr('tapVerseHint')) + '</span>' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="btn-setup-toggle-opts">' + esc(ui.planOptionsOpen ? tr('doneBtn') : tr('changeVersionPlan')) + '</button>' +
             '<div class="welcome-card-actions">' +
-              (day.dayNumber !== 1 ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-welcome-jan1">Jan 1</button>' : '') +
               '<button type="button" class="btn btn-primary btn-sm" id="btn-save-defaults">' + esc(tr('saveDefaultsBtn')) + '</button>' +
             '</div>' +
           '</div>' +
@@ -914,7 +1218,7 @@
     const progressSub = Plan.mode === 'curated'
       ? (stats.completedChapters + ' of ' + stats.totalChapters + ' starter chapters (1/day)')
       : (Plan.includesNt
-          ? ('OT ' + stats.completedOtChapters + '/' + stats.otTotalChapters + ' • NT ' + stats.completedNtChapters + '/' + stats.ntTotalChapters)
+          ? ('Old Testament ' + stats.completedOtChapters + '/' + stats.otTotalChapters + ' • New Testament ' + stats.completedNtChapters + '/' + stats.ntTotalChapters)
           : (stats.completedOtChapters + ' of ' + stats.otTotalChapters + ' Hebrew Bible chapters'));
 
     const kidsReadCount = Stories
@@ -973,22 +1277,43 @@
         '</div>'
       : '';
 
+    const headerSubtitle = isActuallyToday
+      ? (realTodayLabel + ' • ' + tr('dayOfYear', { n: day.dayNumber }))
+      : (day.isLeapDay
+          ? ('February 29 • ' + tr('todayIsNote', { today: realTodayLabel }))
+          : (tr('dayOfYear', { n: day.dayNumber }) + ' • ' + tr('todayIsNote', { today: realTodayLabel })));
+
+    const primaryReadLabel = counts.done > 0 && !dayComplete
+      ? tr('continueReading')
+      : (isActuallyToday
+          ? tr('readTodaysPassages')
+          : tr('readDayPassages', { date: day.isLeapDay ? 'February 29' : day.longDate }));
+
     const html =
       '<div class="page-header">' +
         '<div>' +
           '<h1 class="page-title">' + (isActuallyToday ? esc(tr('todayHeading')) : (day.isLeapDay ? 'Leap Day Reflection' : esc(day.longDate) + ' ' + esc(tr('dayReadingSuffix')))) + '</h1>' +
-          '<p class="page-subtitle">' + esc(realTodayLabel) + ' • ' + esc(planMeta.name) + '</p>' +
+          '<p class="page-subtitle">' + esc(headerSubtitle) + '</p>' +
         '</div>' +
         '<div class="day-stepper">' +
-          '<button type="button" class="icon-btn" id="btn-prev-day" title="Previous Day" aria-label="Previous Day" ' + (!day.isLeapDay && day.dayNumber <= 1 ? 'disabled' : '') + '>‹</button>' +
-          (day.dayNumber !== 1 ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-jump-jan1">Jan 1</button>' : '') +
-          (!isActuallyToday ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-jump-today">' + esc(tr('navToday')) + '</button>' : '') +
-          '<button type="button" class="icon-btn" id="btn-next-day" title="Next Day" aria-label="Next Day" ' + (!day.isLeapDay && day.dayNumber >= 365 ? 'disabled' : '') + '>›</button>' +
+          (!isActuallyToday
+            ? '<button type="button" class="btn btn-primary btn-sm" id="btn-jump-today">' + esc(tr('backToToday')) + '</button>'
+            : (day.dayNumber !== 1 ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-jump-jan1">' + esc(tr('goToDay1')) + '</button>' : '')) +
+          '<div class="day-stepper-arrows">' +
+            '<button type="button" class="icon-btn" id="btn-prev-day" title="Previous Day" aria-label="Previous Day" ' + (!day.isLeapDay && day.dayNumber <= 1 ? 'disabled' : '') + '>‹</button>' +
+            '<button type="button" class="icon-btn" id="btn-next-day" title="Next Day" aria-label="Next Day" ' + (!day.isLeapDay && day.dayNumber >= 365 ? 'disabled' : '') + '>›</button>' +
+          '</div>' +
         '</div>' +
       '</div>' +
 
+      buildKidsSafeBannerHtml() +
       buildQuickJumpBarHtml('today') +
       topSetupOrSwitcherHtml +
+
+      '<button type="button" class="today-kids-shortcut" id="btn-top-kids-shortcut">' +
+        '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' +
+        '<span>' + esc(tr('kidsTopShortcutBtn', { done: kidsReadCount })) + '</span>' +
+      '</button>' +
 
       '<div class="today-hero">' +
         '<div class="today-hero-accent" style="background:' + esc(accentColor) + '"></div>' +
@@ -996,7 +1321,7 @@
           '<div class="today-date-eyebrow">' +
             (day.isLeapDay
               ? 'February 29 • Bonus Leap Day'
-              : esc(day.longDate) + ' • Day ' + day.dayNumber + ' / 365 • ' + esc(planMeta.shortName)) +
+              : esc(day.longDate) + ' • ' + esc(tr('dayOfYear', { n: day.dayNumber })) + ' • ' + esc(planMeta.shortName)) +
           '</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
             '<span class="pill pill-soft">' + esc(tr('minTotal', { m: day.estimatedMinutes })) + '</span>' +
@@ -1006,7 +1331,7 @@
 
         '<div class="today-quick-cta-row">' +
           '<button type="button" class="btn btn-primary" id="btn-start-today-reading">' +
-            esc(counts.done > 0 && !dayComplete ? tr('continueReading', { tr: trObj.shortName }) : tr('readTodaysPassages', { tr: trObj.shortName })) +
+            esc(primaryReadLabel) +
           '</button>' +
           (Audio && Audio.isSupported()
             ? '<button type="button" class="btn btn-secondary" id="btn-listen-today">' + esc(tr('listenToday')) + '</button>'
@@ -1021,12 +1346,14 @@
         otSectionHtml +
         ntSectionHtml +
 
-        '<div class="external-links-bar">' +
-          '<div class="ext-links-row">' +
-            '<span class="ext-links-label">' + esc(tr('otherTranslations')) + '</span>' +
-            transPills +
-          '</div>' +
-        '</div>' +
+        (!settings.kidsSafeMode
+          ? '<div class="external-links-bar">' +
+              '<div class="ext-links-row">' +
+                '<span class="ext-links-label">' + esc(tr('otherTranslations')) + '</span>' +
+                transPills +
+              '</div>' +
+            '</div>'
+          : '') +
       '</div>' +
 
       familyStripHtml +
@@ -1065,10 +1392,17 @@
     bindQuickJumpBar('today');
     if (showFirstRunSetup) {
       bindLanguagePicker('setup', function (targetTr, opt) {
-        Store.updateSettings({ translation: targetTr });
-        showToast('Language: ' + opt.label);
+        Store.updateSettings({ translation: targetTr, uiLang: 'auto' });
+        showToast(opt.label + ' ✓');
         refreshCacheCount();
       });
+      const setupToggleOpts = document.getElementById('btn-setup-toggle-opts');
+      if (setupToggleOpts) {
+        setupToggleOpts.addEventListener('click', function () {
+          ui.planOptionsOpen = !ui.planOptionsOpen;
+          renderTodayView();
+        });
+      }
       const setupPlanSel = document.getElementById('setup-plan-select');
       const setupTrSel = document.getElementById('setup-tr-select');
       if (setupPlanSel) {
@@ -1113,9 +1447,17 @@
         renderTodayView();
       });
     }
+    const topKidsShortcut = document.getElementById('btn-top-kids-shortcut');
+    if (topKidsShortcut) {
+      topKidsShortcut.addEventListener('click', function () {
+        ui.kidsSelectedId = null;
+        switchView('kids');
+      });
+    }
     const openKidsFromToday = document.getElementById('btn-open-kids-from-today');
     if (openKidsFromToday) {
       openKidsFromToday.addEventListener('click', function () {
+        ui.kidsSelectedId = null;
         switchView('kids');
       });
     }
@@ -1151,6 +1493,7 @@
     const guideKidsBtn = document.getElementById('btn-guide-open-kids');
     if (guideKidsBtn) {
       guideKidsBtn.addEventListener('click', function () {
+        ui.kidsSelectedId = null;
         switchView('kids');
       });
     }
@@ -1184,15 +1527,6 @@
     const jumpJan1 = document.getElementById('btn-jump-jan1');
     if (jumpJan1) {
       jumpJan1.addEventListener('click', function () {
-        ui.isShowingLeapDay = false;
-        ui.selectedDayNumber = 1;
-        renderTodayView();
-      });
-    }
-
-    const welcomeJan1 = document.getElementById('btn-welcome-jan1');
-    if (welcomeJan1) {
-      welcomeJan1.addEventListener('click', function () {
         ui.isShowingLeapDay = false;
         ui.selectedDayNumber = 1;
         renderTodayView();
@@ -1557,10 +1891,12 @@
             '<button type="button" class="btn btn-ghost btn-sm" id="btn-audio-stop" aria-label="Close audio bar">✕</button>' +
           '</div>' +
           '<div class="audio-options-row">' +
-            (snap.externalAudioUrl
+            (!Store.getSettings().kidsSafeMode && snap.externalAudioUrl
               ? '<a class="btn btn-primary btn-sm" href="' + esc(snap.externalAudioUrl) + '" target="_blank" rel="noopener noreferrer">Listen in ' + esc(snap.translationName) + ' (YouVersion Audio) ↗</a>'
               : '') +
-            '<a class="btn btn-secondary btn-sm" href="https://www.open.bible" target="_blank" rel="noopener noreferrer">Open.Bible Audio Downloads ↗</a>' +
+            (!Store.getSettings().kidsSafeMode
+              ? '<a class="btn btn-secondary btn-sm" href="https://www.open.bible" target="_blank" rel="noopener noreferrer">Open.Bible Audio Downloads ↗</a>'
+              : '<span style="font-size:13px;color:var(--ink-secondary);">' + esc(tr('kidsSafeBanner')) + '</span>') +
           '</div>' +
         '</div>'
       );
@@ -1607,7 +1943,7 @@
           (snap.hasStudioMp3 && snap.ttsLang
             ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-audio-switch-mode">' + (isMp3 ? 'Use Device Voice (Verse Sync)' : 'Use Studio MP3') + '</button>'
             : '') +
-          (!isMp3 && snap.externalAudioUrl
+          (!isMp3 && snap.externalAudioUrl && !Store.getSettings().kidsSafeMode
             ? '<a class="btn btn-secondary btn-sm" href="' + esc(snap.externalAudioUrl) + '" target="_blank" rel="noopener noreferrer">Human Audio (YouVersion) ↗</a>'
             : '') +
           '<label class="setting-inline" style="cursor:pointer;">' +
@@ -1654,11 +1990,11 @@
 
       if (idx >= 0 && idx + 1 < mappedDay.chapters.length) {
         const nu = mappedDay.chapters[idx + 1];
-        const prefix = nu.testament === 'NT' && activeUnit.testament === 'OT' ? 'Next (NT): ' : (isRead ? '' : 'Finish & ');
+        const prefix = nu.testament === 'NT' && activeUnit.testament === 'OT' ? 'Next (New Testament): ' : 'Next: ';
         nextAction = { type: 'unit', unit: nu, label: prefix + Plan.formatUnitLabel(nu, true) + ' →' };
       } else if (mappedDay.dayNumber < 365) {
         const nextDay = Plan.getDayByNumber(mappedDay.dayNumber + 1);
-        nextAction = { type: 'nextDay', day: nextDay, label: 'Finish Day ' + mappedDay.dayNumber + ' → ' + nextDay.shortDate };
+        nextAction = { type: 'nextDay', day: nextDay, label: 'Next Day: ' + nextDay.shortDate + ' →' };
       } else {
         nextAction = { type: 'finishBible', label: 'Complete Dec 31 🎉' };
       }
@@ -1666,7 +2002,7 @@
       const prevAdj = getAdjacentChapter(book.id, ui.readerChapter, -1);
       const nextAdj = getAdjacentChapter(book.id, ui.readerChapter, 1);
       if (prevAdj) prevAction = { type: 'chapter', target: prevAdj, label: '← ' + Data.BOOK_MAP[prevAdj.bookId].abbr + ' ' + prevAdj.chapter };
-      if (nextAdj) nextAction = { type: 'chapter', target: nextAdj, label: (isRead ? '' : 'Finish & ') + Data.BOOK_MAP[nextAdj.bookId].abbr + ' ' + nextAdj.chapter + ' →' };
+      if (nextAdj) nextAction = { type: 'chapter', target: nextAdj, label: 'Next: ' + Data.BOOK_MAP[nextAdj.bookId].abbr + ' ' + nextAdj.chapter + ' →' };
     }
 
     const trOptions = buildTranslationOptionsHtml(settings.translation);
@@ -1697,19 +2033,22 @@
       '<div class="reader-settings-panel">' +
         buildLanguagePickerHtml('reader', settings.translation) +
         '<div class="setting-inline">' +
-          '<span>Text Size</span>' +
+          '<span>' + esc(tr('readerTextBtn')) + '</span>' +
           '<button type="button" class="btn btn-secondary btn-sm" id="btn-font-dec" aria-label="Decrease text size">A−</button>' +
           '<span>' + settings.fontSize + 'px</span>' +
           '<button type="button" class="btn btn-secondary btn-sm" id="btn-font-inc" aria-label="Increase text size">A+</button>' +
         '</div>' +
         '<label class="setting-inline" style="cursor:pointer">' +
-          '<input type="checkbox" id="chk-verse-nums"' + (settings.showVerseNumbers ? ' checked' : '') + '> Verse Numbers' +
+          '<input type="checkbox" id="chk-large-ui"' + (settings.largeUi ? ' checked' : '') + '> ' + esc(tr('largePrintFull')) +
         '</label>' +
         '<label class="setting-inline" style="cursor:pointer">' +
-          '<input type="checkbox" id="chk-red-letter"' + (settings.redLetter ? ' checked' : '') + '> Words of Jesus in Red' +
+          '<input type="checkbox" id="chk-verse-nums"' + (settings.showVerseNumbers ? ' checked' : '') + '> ' + esc(tr('verseNumsLabel')) +
+        '</label>' +
+        '<label class="setting-inline" style="cursor:pointer">' +
+          '<input type="checkbox" id="chk-red-letter"' + (settings.redLetter ? ' checked' : '') + '> ' + esc(tr('redLetterLabel')) +
         '</label>' +
         '<div class="setting-inline">' +
-          '<span>Theme</span>' +
+          '<span>' + esc(tr('themeLabel')) + '</span>' +
           '<button type="button" class="btn btn-secondary btn-sm" data-reader-theme="parchment">' + esc(tr('themeLight')) + '</button>' +
           '<button type="button" class="btn btn-secondary btn-sm" data-reader-theme="sepia">' + esc(tr('themeSepia')) + '</button>' +
           '<button type="button" class="btn btn-secondary btn-sm" data-reader-theme="night">' + esc(tr('themeNight')) + '</button>' +
@@ -1752,7 +2091,7 @@
           '<p style="font-size:13px;">Tip: Visit <strong>Phone &amp; Offline</strong> while online to pre-download chapters for 100% offline reading.</p>' +
           '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;">' +
             '<button type="button" class="btn btn-primary" id="btn-retry-chapter">Try Again</button>' +
-            '<a class="btn btn-secondary" href="' + esc(bgUrl) + '" target="_blank" rel="noopener noreferrer">Open on BibleGateway</a>' +
+            (!settings.kidsSafeMode ? '<a class="btn btn-secondary" href="' + esc(bgUrl) + '" target="_blank" rel="noopener noreferrer">Open on BibleGateway</a>' : '') +
           '</div>' +
         '</div>';
     } else if (ui.readerChapterData) {
@@ -1788,6 +2127,7 @@
           '</button>' +
           '<div class="reader-controls-group">' +
             '<select class="select-input select-compact" id="sel-translation" aria-label="Language and Bible Version">' + trOptions + '</select>' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-open-voice="1" title="' + esc(tr('voiceModalTitle')) + '">' + esc(tr('voiceSpeakBtn')) + '</button>' +
             (audioSnap.supported
               ? '<button type="button" class="btn ' + (audioSnap.playing ? 'btn-primary' : 'btn-secondary') + ' btn-sm" id="btn-toggle-audio" title="Listen to Audio Narration">' + esc(audioSnap.playing ? tr('readerPause') : tr('readerListen')) + '</button>'
               : '') +
@@ -1806,8 +2146,8 @@
           '<h1 class="scripture-title">' + esc(headingTitle) + '</h1>' +
           '<div class="scripture-meta-row">' +
             '<span class="meta-chip">' + esc(shownTr.name) + '</span>' +
-            '<span class="meta-chip">' + esc(tr('savedOfflineChip')) + '</span>' +
-            '<a class="meta-chip" href="' + esc(bgChapUrl) + '" target="_blank" rel="noopener noreferrer">NKJV / NASB ↗</a>' +
+            (ui.readerFromCache ? '<span class="meta-chip">' + esc(tr('savedOfflineChip')) + '</span>' : '') +
+            (!settings.kidsSafeMode ? '<a class="meta-chip" href="' + esc(bgChapUrl) + '" target="_blank" rel="noopener noreferrer">Read in NKJV ↗</a>' : '') +
           '</div>' +
         '</header>' +
 
@@ -1943,6 +2283,14 @@
       document.getElementById('btn-font-inc').addEventListener('click', function () {
         Store.updateSettings({ fontSize: Math.min(27, settings.fontSize + 1) });
       });
+      const largeUiChk = document.getElementById('chk-large-ui');
+      if (largeUiChk) {
+        largeUiChk.addEventListener('change', function (e) {
+          const on = e.target.checked;
+          const curFs = Store.getSettings().fontSize || 19;
+          Store.updateSettings({ largeUi: on, fontSize: on && curFs < 22 ? 22 : curFs });
+        });
+      }
       document.getElementById('chk-verse-nums').addEventListener('change', function (e) {
         Store.updateSettings({ showVerseNumbers: e.target.checked });
       });
@@ -2156,7 +2504,7 @@
         '</div>' +
       '</div>' +
 
-      buildPlanAndTranslationBarHtml('plan') +
+      buildPlanAndTranslationBarHtml('plan', true) +
 
       '<div class="month-pills">' + monthPills.join('') + '</div>' +
 
@@ -2334,7 +2682,7 @@
         '</div>' +
       '</div>' +
       buildQuickJumpBarHtml('timeline') +
-      buildPlanAndTranslationBarHtml('timeline') +
+      buildPlanAndTranslationBarHtml('timeline', true) +
       sectionsHtml;
 
     bindQuickJumpBar('timeline');
@@ -2405,13 +2753,34 @@
   }
 
   // Match on raw plain text BEFORE escaping HTML so entities like &amp; or &#39; are never corrupted
-  function highlightMatchHtml(plainText, query) {
+  function highlightMatchHtml(plainText, query, matchWhole) {
     const raw = String(plainText == null ? '' : plainText);
     const q = String(query || '').trim();
     if (q.length < 2) return esc(raw);
     const escapedRx = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     try {
-      const rx = new RegExp(escapedRx, 'gi');
+      let rx;
+      if (matchWhole) {
+        try {
+          rx = new RegExp('(^|[^\\p{L}\\p{N}])(' + escapedRx + ')(?=$|[^\\p{L}\\p{N}])', 'giu');
+        } catch (_uErr) {
+          rx = new RegExp('(^|[^A-Za-z0-9\\u00C0-\\u024F])(' + escapedRx + ')(?=$|[^A-Za-z0-9\\u00C0-\\u024F])', 'gi');
+        }
+        let out = '';
+        let lastIdx = 0;
+        let match;
+        while ((match = rx.exec(raw)) !== null) {
+          if (match[0].length === 0) break;
+          const prefix = match[1] || '';
+          const hit = match[2] || '';
+          out += esc(raw.slice(lastIdx, match.index)) + esc(prefix);
+          out += '<mark class="conc-hit">' + esc(hit) + '</mark>';
+          lastIdx = match.index + prefix.length + hit.length;
+        }
+        out += esc(raw.slice(lastIdx));
+        return out;
+      }
+      rx = new RegExp(escapedRx, 'gi');
       let out = '';
       let lastIdx = 0;
       let match;
@@ -2576,7 +2945,7 @@
           '</div>'
         : ui.concResults.map(function (item) {
             const ref = item.bookName + ' ' + item.chapter + ':' + item.verse;
-            const hlText = highlightMatchHtml(item.text, ui.concSubmittedQuery);
+            const hlText = highlightMatchHtml(item.text, ui.concSubmittedQuery, ui.concMatchWhole);
             return (
               '<div class="conc-result-card">' +
                 '<div class="conc-result-head">' +
@@ -2584,7 +2953,7 @@
                     '<span>' + esc(ref) + '</span>' +
                     '<span class="stream-tag ' + (item.testament === 'OT' ? 'stream-tag-ot' : 'stream-tag-nt') + '">' + item.testament + '</span>' +
                   '</span>' +
-                  '<button type="button" class="btn btn-secondary btn-sm" data-conc-open="' + esc(item.bookId) + ':' + item.chapter + ':' + item.verse + '">Read in Context →</button>' +
+                  '<button type="button" class="btn btn-secondary btn-sm" data-conc-open="' + esc(item.bookId) + ':' + item.chapter + ':' + item.verse + '">' + esc(tr('readInContext')) + '</button>' +
                 '</div>' +
                 '<p class="conc-result-text">' + hlText + '</p>' +
               '</div>'
@@ -2603,7 +2972,7 @@
         noteBanner +
         '<div class="conc-summary-bar">' +
           '<div><strong>' + total.toLocaleString() + '</strong> verse' + (total === 1 ? '' : 's') + ' found for <strong>“' + esc(ui.concSubmittedQuery) + '”</strong> (' + esc(ui.concMeta.translation) + ')</div>' +
-          '<a class="ext-link-pill ext-link-pill-featured" href="' + esc(blbUrl) + '" target="_blank" rel="noopener noreferrer">Strong’s Hebrew/Greek Study (BLB) ↗</a>' +
+          (!settings.kidsSafeMode ? '<a class="ext-link-pill ext-link-pill-featured" href="' + esc(blbUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(tr('wordStudyBtn')) + '</a>' : '') +
         '</div>' +
         bookChipsHtml +
         resultsHtml +
@@ -2612,7 +2981,7 @@
       // Initial welcoming Concordance view: Recent Searches + Popular Bible Topics
       const recentHtml = ui.concRecent.length > 0
         ? '<div class="card">' +
-            '<h2 class="card-title">Recent Searches</h2>' +
+            '<h2 class="card-title">' + esc(tr('recentSearches')) + '</h2>' +
             '<div class="conc-topic-grid">' +
               ui.concRecent.map(function (r) {
                 return '<button type="button" class="conc-topic-chip" data-conc-topic="' + esc(r) + '">' + esc(r) + '</button>';
@@ -2642,12 +3011,7 @@
         '</div>';
     }
 
-    const searchPlaceholder = (function () {
-      const l = getConcordanceLang(settings.translation);
-      if (l === 'fr') return 'Search French word, phrase, or verse (e.g., grâce, berger, Jean 3:16)...';
-      if (l === 'ro') return 'Search Romanian word, phrase, or verse (e.g., har, păstor, Ioan 3:16)...';
-      return 'Search word, phrase, or verse (e.g., grace, shepherd, John 3:16)...';
-    })();
+    const searchPlaceholder = tr('concSearchPh');
 
     container.innerHTML =
       '<div class="page-header">' +
@@ -2665,10 +3029,10 @@
         '<div class="conc-filters-row">' +
           '<select id="conc-scope-select" class="select-input select-compact" aria-label="Search Scope">' +
             '<option value="all"' + (ui.concScope === 'all' ? ' selected' : '') + '>' + esc(tr('all66Books')) + '</option>' +
-            '<option value="ot"' + (ui.concScope === 'ot' ? ' selected' : '') + '>Old Testament Only (39)</option>' +
-            '<option value="nt"' + (ui.concScope === 'nt' ? ' selected' : '') + '>New Testament Only (27)</option>' +
-            '<optgroup label="Old Testament Books">' + otOpts + '</optgroup>' +
-            '<optgroup label="New Testament Books">' + ntOpts + '</optgroup>' +
+            '<option value="ot"' + (ui.concScope === 'ot' ? ' selected' : '') + '>' + esc(tr('otOnlyOpt')) + '</option>' +
+            '<option value="nt"' + (ui.concScope === 'nt' ? ' selected' : '') + '>' + esc(tr('ntOnlyOpt')) + '</option>' +
+            '<optgroup label="' + esc(tr('oldTestament')) + '">' + otOpts + '</optgroup>' +
+            '<optgroup label="' + esc(tr('newTestament')) + '">' + ntOpts + '</optgroup>' +
           '</select>' +
           '<div class="segmented" style="grid-template-columns:repeat(2,1fr);">' +
             '<button type="button" class="seg-btn' + (ui.concMatchWhole ? ' active' : '') + '" data-conc-mode="exact">' + esc(tr('exactWordBtn')) + '</button>' +
@@ -2826,11 +3190,11 @@
         stEl.classList.remove('hidden');
       } else if (isThisStory && snap.playing) {
         stEl.textContent = snap.storyParaIdx >= 0
-          ? ('Reading aloud — part ' + (snap.storyParaIdx + 1) + ' of ' + (snap.storyParaTotal || 5))
-          : (snap.storyParaIdx === -2 ? 'Reading memory verse...' : (snap.storyParaIdx === -3 ? 'Reading prayer...' : 'Starting story...'));
+          ? tr('kidsReadingPart', { p: snap.storyParaIdx + 1, total: snap.storyParaTotal || 5 })
+          : (snap.storyParaIdx === -2 ? tr('kidsReadingVerse') : (snap.storyParaIdx === -3 ? tr('kidsReadingPrayer') : tr('kidsStartingStory')));
         stEl.classList.remove('hidden');
       } else if (isThisStory && snap.paused) {
-        stEl.textContent = 'Story paused';
+        stEl.textContent = tr('kidsStoryPaused');
         stEl.classList.remove('hidden');
       } else {
         stEl.textContent = '';
@@ -2844,15 +3208,16 @@
     if (!container || !Stories) return;
 
     const settings = Store.getSettings();
+    const uiLang = getUiLang();
     const ageGroup = settings.kidsAgeGroup === 'little' ? 'little' : 'growing';
-    const allStories = Stories.STORIES;
+    const allStories = Stories.getAllLocalized ? Stories.getAllLocalized(uiLang) : Stories.STORIES;
     const totalStories = allStories.length;
     const doneStories = allStories.filter(function (s) { return Store.isKidsStoryDone(s.id); }).length;
     const pct = Math.round((doneStories / totalStories) * 100);
 
     // ---- STORY READING MODE ----
     if (ui.kidsSelectedId) {
-      const story = Stories.getById(ui.kidsSelectedId);
+      const story = Stories.getLocalized ? Stories.getLocalized(ui.kidsSelectedId, uiLang) : Stories.getById(ui.kidsSelectedId);
       const storyIdx = allStories.findIndex(function (s) { return s.id === story.id; });
       const prevStory = storyIdx > 0 ? allStories[storyIdx - 1] : null;
       const nextStory = storyIdx >= 0 && storyIdx + 1 < allStories.length ? allStories[storyIdx + 1] : null;
@@ -2884,23 +3249,23 @@
           '<div class="kids-story-inner">' +
             '<header class="kids-story-header">' +
               '<div class="kids-story-eyebrow">' +
-                '<span>Story #' + story.number + ' of ' + totalStories + '</span>' +
+                '<span>' + esc(tr('kidsStoryNumOf', { n: story.number, total: totalStories })) + '</span>' +
                 '<span aria-hidden="true">•</span>' +
-                '<span>' + (story.testament === 'OT' ? 'Old Testament' : 'New Testament') + '</span>' +
+                '<span>' + esc(story.testament === 'OT' ? tr('oldTestament') : tr('newTestament')) + '</span>' +
                 '<span aria-hidden="true">•</span>' +
                 '<span>' + esc(story.refLabel) + '</span>' +
               '</div>' +
               '<h1 class="kids-story-title">' + esc(story.title) + '</h1>' +
-              '<p class="kids-story-subtitle">' + esc(story.subtitle) + ' (' + (ageGroup === 'little' ? 'Ages 1–4 Bedtime Edition' : 'Ages 5–10 Family Edition') + ')</p>' +
+              '<p class="kids-story-subtitle">' + esc(story.subtitle) + ' (' + esc(ageGroup === 'little' ? tr('kidsBedtimeEd') : tr('kidsFamilyEd')) + ')</p>' +
               '<div class="kids-story-actions">' +
                 (Audio && Audio.isSupported()
                   ? '<button type="button" class="btn ' + (isThisStoryAudio ? 'btn-primary' : 'btn-secondary') + ' btn-sm" id="btn-kids-listen">' +
                       esc(isThisStoryAudio && snap.playing ? tr('kidsPauseStory') : (isThisStoryAudio && snap.paused ? tr('kidsResumeStory') : tr('kidsReadAloud'))) +
                     '</button>' +
                     '<select class="select-input select-compact" id="sel-kids-rate" aria-label="Story Read-Aloud Speed">' +
-                      '<option value="0.85"' + (Math.abs((settings.speechRate || 1.0) - 0.85) < 0.06 ? ' selected' : '') + '>0.85× Bedtime</option>' +
-                      '<option value="1.0"' + (Math.abs((settings.speechRate || 1.0) - 1.0) <= 0.08 ? ' selected' : '') + '>1.0× Normal</option>' +
-                      '<option value="1.15"' + ((settings.speechRate || 1.0) > 1.08 ? ' selected' : '') + '>1.15× Lively</option>' +
+                      '<option value="0.85"' + (Math.abs((settings.speechRate || 1.0) - 0.85) < 0.06 ? ' selected' : '') + '>' + esc(tr('kidsSpeedSlow')) + '</option>' +
+                      '<option value="1.0"' + (Math.abs((settings.speechRate || 1.0) - 1.0) <= 0.08 ? ' selected' : '') + '>' + esc(tr('kidsSpeedNormal')) + '</option>' +
+                      '<option value="1.15"' + ((settings.speechRate || 1.0) > 1.08 ? ' selected' : '') + '>' + esc(tr('kidsSpeedFast')) + '</option>' +
                     '</select>' +
                     '<button type="button" class="btn btn-ghost btn-sm' + (isThisStoryAudio ? '' : ' hidden') + '" id="btn-kids-stop-audio">' + esc(tr('kidsStop')) + '</button>'
                   : '') +
@@ -2908,6 +3273,7 @@
                   esc(isDone ? tr('kidsReadTogether') : tr('kidsMarkRead')) +
                 '</button>' +
                 '<button type="button" class="btn btn-secondary btn-sm" id="btn-kids-open-bible">' + esc(tr('readBtn')) + ' ' + esc(story.refLabel) + ' →</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="btn-kids-share-story">' + esc(tr('shareBtn')) + '</button>' +
               '</div>' +
               '<div class="kids-audio-status' + (isThisStoryAudio ? '' : ' hidden') + '" id="kids-audio-status" role="status" aria-live="polite"></div>' +
             '</header>' +
@@ -2958,7 +3324,7 @@
           const nextAge = btn.getAttribute('data-kids-age');
           if (Audio && Audio.isSupported() && Audio.getSnapshot().isStory) Audio.stop(false);
           Store.updateSettings({ kidsAgeGroup: nextAge });
-          showToast(nextAge === 'little' ? 'Switched to Ages 1–4 Bedtime Edition' : 'Switched to Ages 5–10 Family Story Edition');
+          showToast(nextAge === 'little' ? tr('kidsAgeLittle') : tr('kidsAgeGrowing'));
         });
       });
 
@@ -2971,8 +3337,8 @@
           } else if (s.isStory && s.storyId === story.id && s.paused) {
             Audio.resume();
           } else {
-            const ok = Audio.startStory(story, ageGroup);
-            if (!ok) showToast('Voice read-aloud is unavailable in this browser.');
+            const ok = Audio.startStory(story, ageGroup, uiLang);
+            if (!ok) showToast(tr('voiceUnsupportedNote'));
             else syncKidsAudioDomInPlace(Audio.getSnapshot());
           }
         });
@@ -2998,7 +3364,7 @@
       function toggleStoryDone() {
         const nextVal = !Store.isKidsStoryDone(story.id);
         Store.setKidsStoryDone(story.id, nextVal);
-        showToast(nextVal ? ('Story #' + story.number + ' marked read together!') : 'Marked story unread');
+        showToast(nextVal ? tr('kidsMarkedReadToast', { n: story.number }) : tr('kidsMarkedUnreadToast'));
       }
       document.getElementById('btn-kids-done-top').addEventListener('click', toggleStoryDone);
       document.getElementById('btn-kids-done-bottom').addEventListener('click', toggleStoryDone);
@@ -3007,6 +3373,13 @@
         if (Audio && Audio.isSupported() && Audio.getSnapshot().isStory) Audio.stop(false);
         openReader(story.bookId, story.chapter, null, null);
       });
+
+      const shareStoryBtn = document.getElementById('btn-kids-share-story');
+      if (shareStoryBtn) {
+        shareStoryBtn.addEventListener('click', function () {
+          shareKidsStoriesLink(story.id);
+        });
+      }
 
       const prevBtn = document.getElementById('btn-kids-prev');
       if (prevBtn && prevStory) {
@@ -3045,8 +3418,8 @@
           '<div class="kids-card-stripe" style="background:' + safeHex(s.color) + '"></div>' +
           '<div class="kids-card-body">' +
             '<div class="kids-card-meta">' +
-              '<span>Story #' + s.number + ' • ' + esc(s.refLabel) + '</span>' +
-              '<span class="stream-tag ' + (s.testament === 'OT' ? 'stream-tag-ot' : 'stream-tag-nt') + '">' + s.testament + '</span>' +
+              '<span>' + esc(tr('kidsStoryCardNum', { n: s.number })) + ' • ' + esc(s.refLabel) + '</span>' +
+              '<span class="stream-tag ' + (s.testament === 'OT' ? 'stream-tag-ot' : 'stream-tag-nt') + '">' + esc(s.testament === 'OT' ? tr('otShort') : tr('ntShort')) + '</span>' +
             '</div>' +
             '<h2 class="kids-card-title">' + esc(s.title) + '</h2>' +
             '<p class="kids-card-sub">' + esc(s.subtitle) + '</p>' +
@@ -3065,7 +3438,15 @@
           '<h1 class="page-title">' + esc(tr('kidsTitle')) + ' <span class="nowrap">(1–10)</span></h1>' +
           '<p class="page-subtitle">' + esc(tr('kidsSub')) + '</p>' +
         '</div>' +
+        '<div class="kids-header-actions">' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btn-share-kids-link">' + esc(tr('shareKidsLinkBtn')) + '</button>' +
+          '<button type="button" class="btn ' + (settings.kidsSafeMode ? 'btn-success' : 'btn-secondary') + ' btn-sm" data-toggle-kids-safe="1">' +
+            esc(settings.kidsSafeMode ? tr('kidsSafeOffBtn') : tr('kidsSafeOnBtn')) +
+          '</button>' +
+        '</div>' +
       '</div>' +
+
+      buildKidsSafeBannerHtml() +
 
       '<div class="kids-controls-card">' +
         '<div class="kids-progress-row">' +
@@ -3087,6 +3468,13 @@
       '</div>' +
 
       '<div class="kids-grid">' + cardsHtml + '</div>';
+
+    const shareKidsBtn = document.getElementById('btn-share-kids-link');
+    if (shareKidsBtn) {
+      shareKidsBtn.addEventListener('click', function () {
+        shareKidsStoriesLink(null);
+      });
+    }
 
     container.querySelectorAll('[data-kids-age]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -3161,7 +3549,7 @@
         return ((b ? b.name : n.bookId) + ' ' + n.chapter + ':' + n.verse + ' ' + n.text).toLowerCase().indexOf(q) !== -1;
       });
       listHtml = items.length === 0
-        ? '<div class="empty-state">No study notes yet. Tap any verse while reading to add a reflection or prayer note.</div>'
+        ? '<div class="empty-state">' + esc(tr('emptyNotes')) + '</div>'
         : items.map(function (n) {
             const b = Data.BOOK_MAP[n.bookId];
             const ref = (b ? b.name : n.bookId) + ' ' + n.chapter + ':' + n.verse;
@@ -3182,7 +3570,7 @@
         return ((b ? b.name : bm.bookId) + ' ' + bm.chapter + ':' + bm.verse + ' ' + bm.snippet).toLowerCase().indexOf(q) !== -1;
       });
       listHtml = items.length === 0
-        ? '<div class="empty-state">No bookmarked verses yet. Tap any verse in the Bible Reader to bookmark it.</div>'
+        ? '<div class="empty-state">' + esc(tr('emptyBookmarks')) + '</div>'
         : items.map(function (bm) {
             const b = Data.BOOK_MAP[bm.bookId];
             const ref = (b ? b.name : bm.bookId) + ' ' + bm.chapter + ':' + bm.verse;
@@ -3203,7 +3591,7 @@
         return ((b ? b.name : h.bookId) + ' ' + h.chapter + ':' + h.verse + ' ' + h.color).toLowerCase().indexOf(q) !== -1;
       });
       listHtml = items.length === 0
-        ? '<div class="empty-state">No highlighted verses yet. Tap any verse in the Reader to highlight it in Gold, Sage, Sky, or Rose.</div>'
+        ? '<div class="empty-state">' + esc(tr('emptyHighlights')) + '</div>'
         : items.map(function (h) {
             const b = Data.BOOK_MAP[h.bookId];
             const ref = (b ? b.name : h.bookId) + ' ' + h.chapter + ':' + h.verse;
@@ -3235,7 +3623,7 @@
           '<button type="button" class="seg-btn' + (ui.notesTab === 'bookmarks' ? ' active' : '') + '" data-ntab="bookmarks">' + esc(tr('notesTabBookmarks', { n: bookmarks.length })) + '</button>' +
           '<button type="button" class="seg-btn' + (ui.notesTab === 'highlights' ? ' active' : '') + '" data-ntab="highlights">' + esc(tr('notesTabHighlights', { n: highlights.length })) + '</button>' +
         '</div>' +
-        '<input type="search" id="notes-search-input" class="text-input" value="' + esc(ui.notesQuery) + '" placeholder="Search saved verses or notes...">' +
+        '<input type="search" id="notes-search-input" class="text-input" value="' + esc(ui.notesQuery) + '" placeholder="' + esc(tr('notesSearchPh')) + '">' +
       '</div>' +
 
       listHtml;
@@ -3468,6 +3856,21 @@
           : '') +
       '</div>' +
 
+      buildKidsSafeBannerHtml() +
+
+      '<div class="card" style="margin-bottom:16px;">' +
+        '<h2 class="card-title">' + esc(tr('kidsSafeModeTitle')) + ' &amp; ' + esc(tr('largePrintLabel')) + '</h2>' +
+        '<p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);line-height:1.5;">' + esc(tr('kidsSafeModeDesc')) + '</p>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+          '<button type="button" class="btn ' + (settings.kidsSafeMode ? 'btn-success' : 'btn-secondary') + ' btn-sm" data-toggle-kids-safe="1">' +
+            esc(settings.kidsSafeMode ? tr('kidsSafeOffBtn') : tr('kidsSafeOnBtn')) +
+          '</button>' +
+          '<button type="button" class="btn ' + (settings.largeUi ? 'btn-primary' : 'btn-secondary') + ' btn-sm" id="btn-sync-large-ui">' +
+            esc(tr('largePrintFull')) + (settings.largeUi ? ' ✓' : '') +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+
       '<div class="card share-card">' +
         '<h2 class="card-title">' + esc(tr('shareAppTitle')) + '</h2>' +
         '<p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);line-height:1.5;">' + esc(tr('shareAppDesc')) + '</p>' +
@@ -3505,19 +3908,23 @@
           '<div class="card">' +
             '<h2 class="card-title">' + esc(tr('saveOfflineTitle', { tr: activeTr.shortName })) + '</h2>' +
             '<p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);">' +
-              'Every chapter you read is automatically saved on your device. Download ahead so you can read on flights, trains, or without Wi-Fi or mobile signal.' +
+              esc(tr('offlineDesc')) +
             '</p>' +
             '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13.5px;">' +
-              '<strong>' + cachedCount.toLocaleString() + ' / ' + maxCacheChapters.toLocaleString() + ' chapters saved</strong>' +
+              '<strong>' + esc(tr('chaptersSavedLabel', { done: cachedCount.toLocaleString(), total: maxCacheChapters.toLocaleString() })) + '</strong>' +
               '<span style="color:var(--ink-muted)">' + cachedPct + '%</span>' +
             '</div>' +
             '<div class="progress-bar-lg" style="margin-bottom:14px;"><div class="progress-bar-lg-fill" style="width:' + cachedPct + '%;background:var(--success);"></div></div>' +
-            '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+            '<div style="display:flex;flex-wrap:wrap;gap:10px;">' +
               '<button type="button" class="btn btn-primary btn-sm" id="btn-cache-14"' + (ui.offlineDownloading ? ' disabled' : '') + '>' + esc(tr('saveNext14')) + '</button>' +
               '<button type="button" class="btn btn-secondary btn-sm" id="btn-cache-month"' + (ui.offlineDownloading ? ' disabled' : '') + '>' + esc(tr('saveThisMonth')) + '</button>' +
               '<button type="button" class="btn btn-secondary btn-sm" id="btn-cache-all"' + (ui.offlineDownloading ? ' disabled' : '') + '>' + esc(tr('downloadFull', { tr: activeTr.shortName })) + '</button>' +
-              (cachedCount > 0 ? '<button type="button" class="btn btn-danger-ghost btn-sm" id="btn-clear-cache"' + (ui.offlineDownloading ? ' disabled' : '') + '>' + esc(tr('clearSaved')) + '</button>' : '') +
             '</div>' +
+            (cachedCount > 0
+              ? '<div class="offline-danger-row">' +
+                  '<button type="button" class="btn btn-danger-ghost btn-sm" id="btn-clear-cache"' + (ui.offlineDownloading ? ' disabled' : '') + '>' + esc(tr('clearSaved')) + '</button>' +
+                '</div>'
+              : '') +
             (ui.offlineDownloading
               ? '<div class="offline-progress-wrap">' +
                   '<div class="progress-bar-lg"><div class="progress-bar-lg-fill" id="offline-progress-fill" style="width:' + offPct + '%"></div></div>' +
@@ -3530,19 +3937,19 @@
           '</div>' +
 
           '<div class="card">' +
-            '<h2 class="card-title">' + (isPublicHttps ? 'Sync Between Your Devices &amp; Backup' : 'Desktop ↔ Phone Sync &amp; Backup') + '</h2>' +
+            '<h2 class="card-title">' + esc(tr('syncCardTitle')) + '</h2>' +
             (!isPublicHttps
               ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">' +
                   '<div>' +
-                    '<div style="font-weight:650;font-size:14px;">' + (syncOnline ? '● Home Wi-Fi Auto-Sync Connected' : '● Saved Privately on This Device') + '</div>' +
+                    '<div style="font-weight:650;font-size:14px;">' + (syncOnline ? '● ' + esc(tr('syncWifi')) : '● ' + esc(tr('syncLocal'))) + '</div>' +
                     '<div style="font-size:12.5px;color:var(--ink-muted);">' + esc(lastSyncStr) + '</div>' +
                   '</div>' +
                   '<button type="button" class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Now</button>' +
                 '</div>'
-              : '<p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">Your reading progress, highlights, and notes are saved privately on this device. Use a Sync Code below anytime to copy progress to another phone or PC.</p>') +
+              : '<p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">' + esc(tr('syncCardDesc')) + '</p>') +
 
             '<div style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px;">' +
-              '<label class="drawer-label">Move Progress Between Devices / Backup</label>' +
+              '<label class="drawer-label">' + esc(tr('syncCardTitle')) + '</label>' +
               '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
                 '<button type="button" class="btn btn-secondary btn-sm" id="btn-copy-sync-code">' + esc(tr('copySyncCode')) + '</button>' +
                 '<button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">' + esc(tr('saveBackupBtn')) + '</button>' +
@@ -3550,7 +3957,7 @@
                 '<input type="file" id="input-import-json" accept=".json" class="hidden" aria-label="Choose backup file">' +
               '</div>' +
               '<div style="display:flex;gap:8px;margin-top:8px;">' +
-                '<input type="text" id="input-sync-code" class="text-input" placeholder="Paste SELAH1-... sync code">' +
+                '<input type="text" id="input-sync-code" class="text-input" placeholder="' + esc(tr('syncCodePh')) + '">' +
                 '<button type="button" class="btn btn-primary btn-sm" id="btn-apply-sync-code">' + esc(tr('mergeBtn')) + '</button>' +
               '</div>' +
             '</div>' +
@@ -3668,12 +4075,27 @@
       });
     }
 
+    const syncLargeBtn = document.getElementById('btn-sync-large-ui');
+    if (syncLargeBtn) {
+      syncLargeBtn.addEventListener('click', function () {
+        const cur = Store.getSettings();
+        const next = !cur.largeUi;
+        Store.updateSettings({ largeUi: next, fontSize: next && (cur.fontSize || 19) < 22 ? 22 : (cur.fontSize || 19) });
+      });
+    }
+
     const clearBtn = document.getElementById('btn-clear-cache');
     if (clearBtn) {
       clearBtn.addEventListener('click', function () {
-        API.clearCache(activeTr.id).then(function () {
-          showToast('Cleared offline cache for ' + activeTr.shortName);
-          refreshCacheCount();
+        if (Store.getSettings().kidsSafeMode) {
+          showToast(tr('kidsSafeLockedToast'));
+          return;
+        }
+        openConfirmModal(tr('clearCacheConfirm', { tr: activeTr.shortName }), function () {
+          API.clearCache(activeTr.id).then(function () {
+            showToast('Cleared offline cache for ' + activeTr.shortName);
+            refreshCacheCount();
+          });
         });
       });
     }
@@ -3721,6 +4143,10 @@
     const importTriggerBtn = document.getElementById('btn-import-json-trigger');
     if (importTriggerBtn) {
       importTriggerBtn.addEventListener('click', function () {
+        if (Store.getSettings().kidsSafeMode) {
+          showToast(tr('kidsSafeLockedToast'));
+          return;
+        }
         const fileInp = document.getElementById('input-import-json');
         if (fileInp) fileInp.click();
       });
@@ -3748,10 +4174,14 @@
     });
 
     document.getElementById('btn-reset-progress').addEventListener('click', function () {
-      if (window.confirm('Reset all reading checkmarks back to 0%? (Your study notes, bookmarks, and highlights will be kept.)')) {
+      if (Store.getSettings().kidsSafeMode) {
+        showToast(tr('kidsSafeLockedToast'));
+        return;
+      }
+      openConfirmModal(tr('resetConfirmBody'), function () {
         Store.resetProgress();
         showToast('Reading checkmarks reset.');
-      }
+      });
     });
   }
 
@@ -3798,7 +4228,7 @@
         }
         body.innerHTML =
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">' +
-            '<button type="button" class="btn btn-secondary btn-sm" id="btn-picker-back">← All Books</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="btn-picker-back">' + esc(tr('pickerAllBooks')) + '</button>' +
             '<strong style="font-family:var(--font-serif);font-size:18px;">' + esc(book.name) + '</strong>' +
             '<span style="font-size:12px;color:var(--ink-muted);">' + esc(book.dateLabel) + '</span>' +
           '</div>' +
@@ -3860,12 +4290,12 @@
     }
     if (ot.length > 0) {
       const otTitle = ui.pickerOrder === 'tanakh'
-        ? 'Hebrew Bible — Tanakh Order (Torah, Nevi’im, Ketuvim)'
-        : (ui.pickerOrder === 'chronological' ? 'Old Testament (Chronological Order)' : 'Old Testament (Standard Order)');
-      html += '<div class="drawer-label" style="margin-top:4px;">' + otTitle + '</div>' + makeGrid(ot);
+        ? (tr('oldTestament') + ' — Tanakh')
+        : (ui.pickerOrder === 'chronological' ? (tr('oldTestament') + ' (' + tr('pickerChrono') + ')') : (tr('oldTestament') + ' (' + tr('pickerStandard') + ')'));
+      html += '<div class="drawer-label" style="margin-top:4px;">' + esc(otTitle) + '</div>' + makeGrid(ot);
     }
     if (nt.length > 0) {
-      html += '<div class="drawer-label" style="margin-top:16px;">New Testament</div>' + makeGrid(nt);
+      html += '<div class="drawer-label" style="margin-top:16px;">' + esc(tr('newTestament')) + '</div>' + makeGrid(nt);
     }
     if (!html) {
       html = '<div class="empty-state">No books match “' + esc(ui.pickerQuery) + '”. Try a book name like <em>Psalms</em>, <em>Romans 8</em>, or <em>John 3:16</em>.</div>';
@@ -3898,13 +4328,17 @@
   }
 
   function openVerseDrawer(ctx) {
-    ui.lastFocusedEl = document.activeElement;
     ui.activeVerseCtx = ctx;
     document.querySelectorAll('.verse-span.verse-active').forEach(function (el) { el.classList.remove('verse-active'); });
+    let tappedEl = null;
     if (/^[A-Z0-9]{2,4}:\d+:\d+$/.test(ctx.key)) {
-      const tappedEl = document.querySelector('[data-verse-key="' + ctx.key + '"]');
-      if (tappedEl) tappedEl.classList.add('verse-active');
+      tappedEl = document.querySelector('[data-verse-key="' + ctx.key + '"]');
+      if (tappedEl) {
+        tappedEl.classList.add('verse-active');
+        if (!tappedEl.hasAttribute('tabindex')) tappedEl.setAttribute('tabindex', '-1');
+      }
     }
+    ui.lastFocusedEl = tappedEl || document.activeElement;
 
     const modal = document.getElementById('verse-drawer-modal');
     document.getElementById('verse-drawer-ref').textContent = ctx.bookName + ' ' + ctx.chapter + ':' + ctx.verse;
@@ -3916,12 +4350,12 @@
     });
 
     const bmBtn = document.getElementById('btn-verse-bookmark');
-    bmBtn.textContent = Store.isBookmarked(ctx.key) ? '★ Bookmarked' : '☆ Bookmark';
+    bmBtn.textContent = Store.isBookmarked(ctx.key) ? tr('bookmarkedBtn') : tr('bookmarkBtn');
 
     const listenBtn = document.getElementById('btn-verse-listen');
     if (listenBtn) {
       listenBtn.classList.toggle('hidden', !(Audio && Audio.isSupported()));
-      listenBtn.textContent = 'Listen from v.' + ctx.verse;
+      listenBtn.textContent = tr('listenFromVerse', { v: ctx.verse });
     }
 
     const shareBtn = document.getElementById('btn-verse-share');
@@ -3932,6 +4366,7 @@
     const strongsLink = document.getElementById('link-verse-strongs');
     if (strongsLink) {
       strongsLink.href = API.getBlueLetterBibleSearchUrl(ctx.bookName + ' ' + ctx.chapter + ':' + ctx.verse, Store.getSettings().translation);
+      strongsLink.classList.toggle('hidden', Boolean(Store.getSettings().kidsSafeMode));
     }
 
     const existingNote = Store.getNote(ctx.key);
@@ -4009,12 +4444,64 @@
   // ==========================================================================
   // BOOTSTRAP & GLOBAL EVENT WIRING
   // ==========================================================================
+  function applyUrlDeepLink() {
+    let initialView = null;
+    try {
+      const params = new URLSearchParams(location.search || '');
+      const URL_LANG_TO_TR = {
+        en: 'WEB',
+        fr: 'FR_LSG',
+        ro: 'RON_COR',
+        tw: 'TWI_ASA',
+        tw_asa: 'TWI_ASA',
+        tw_aka: 'TWI_AKA',
+        ee: 'EWE'
+      };
+      const ALLOWED_VIEWS = {
+        today: true,
+        reader: true,
+        plan: true,
+        timeline: true,
+        concordance: true,
+        kids: true,
+        notes: true,
+        sync: true
+      };
+      const rawLang = String(params.get('lang') || '').trim().toLowerCase();
+      const rawAge = String(params.get('age') || '').trim().toLowerCase();
+      const rawView = String(params.get('view') || '').trim().toLowerCase();
+      const rawStory = String(params.get('story') || '').trim();
+
+      const patch = {};
+      if (rawLang && Object.prototype.hasOwnProperty.call(URL_LANG_TO_TR, rawLang)) {
+        patch.translation = URL_LANG_TO_TR[rawLang];
+        patch.uiLang = 'auto';
+        patch.defaultsConfirmed = true;
+      }
+      if (rawAge === 'little' || rawAge === 'growing') {
+        patch.kidsAgeGroup = rawAge;
+      }
+      if (Object.keys(patch).length > 0) {
+        Store.updateSettings(patch);
+      }
+      if (rawStory && Stories && Stories.STORY_MAP[rawStory]) {
+        ui.kidsSelectedId = rawStory;
+        initialView = 'kids';
+      } else if (rawView && Object.prototype.hasOwnProperty.call(ALLOWED_VIEWS, rawView)) {
+        initialView = rawView;
+      }
+    } catch (_e) {}
+    return initialView;
+  }
+
   function init() {
+    const deepLinkView = applyUrlDeepLink();
     applySettingsToDOM();
 
     document.querySelectorAll('.nav-btn, .mnav-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const view = btn.getAttribute('data-view');
+        if (view === 'kids') ui.kidsSelectedId = null;
         switchView(view);
         if (view === 'reader' && !ui.readerChapterData && !ui.readerLoading) {
           loadReaderChapter();
@@ -4035,6 +4522,7 @@
     const mobileKidsBtn = document.getElementById('btn-mobile-kids');
     if (mobileKidsBtn) {
       mobileKidsBtn.addEventListener('click', function () {
+        ui.kidsSelectedId = null;
         switchView('kids');
       });
     }
@@ -4097,7 +4585,15 @@
 
     document.getElementById('btn-close-verse-drawer').addEventListener('click', closeVerseDrawer);
     document.getElementById('verse-drawer-modal').addEventListener('click', function (e) {
-      if (e.target.id === 'verse-drawer-modal') closeVerseDrawer();
+      if (e.target.id === 'verse-drawer-modal') {
+        const noteEl = document.getElementById('verse-note-input');
+        const existing = ui.activeVerseCtx ? Store.getNote(ui.activeVerseCtx.key) : null;
+        const savedText = existing ? String(existing.text || '') : '';
+        const typedText = noteEl ? String(noteEl.value || '') : '';
+        // Prevent losing a half-typed note if a shaky finger accidentally taps outside the card
+        if (typedText.trim() !== savedText.trim()) return;
+        closeVerseDrawer();
+      }
     });
     document.querySelectorAll('#highlight-swatches .swatch').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -4127,7 +4623,7 @@
         verse: ui.activeVerseCtx.verse,
         snippet: ui.activeVerseCtx.text
       });
-      this.textContent = active ? '★ Bookmarked' : '☆ Bookmark';
+      this.textContent = active ? tr('bookmarkedBtn') : tr('bookmarkBtn');
       showToast(active ? 'Verse bookmarked' : 'Bookmark removed');
     });
     document.getElementById('btn-verse-copy').addEventListener('click', function () {
@@ -4183,7 +4679,73 @@
       showToast('Study note deleted');
     });
 
+    const closeConfirmBtn = document.getElementById('btn-close-confirm');
+    if (closeConfirmBtn) closeConfirmBtn.addEventListener('click', closeConfirmModal);
+    const cancelConfirmBtn = document.getElementById('btn-cancel-confirm');
+    if (cancelConfirmBtn) cancelConfirmBtn.addEventListener('click', closeConfirmModal);
+    const okConfirmBtn = document.getElementById('btn-ok-confirm');
+    if (okConfirmBtn) {
+      okConfirmBtn.addEventListener('click', function () {
+        const fn = ui.confirmActionFn;
+        closeConfirmModal();
+        if (typeof fn === 'function') fn();
+      });
+    }
+
+    const closeVoiceBtn = document.getElementById('btn-close-voice');
+    if (closeVoiceBtn) closeVoiceBtn.addEventListener('click', closeVoiceModal);
+    const voiceModalEl = document.getElementById('voice-nav-modal');
+    if (voiceModalEl) {
+      voiceModalEl.addEventListener('click', function (e) {
+        if (e.target.id === 'voice-nav-modal') closeVoiceModal();
+      });
+    }
+    const voiceMicBtn = document.getElementById('btn-voice-mic-toggle');
+    if (voiceMicBtn) {
+      voiceMicBtn.addEventListener('click', function () {
+        if (Voice && Voice.isListening()) {
+          Voice.stop();
+          setVoiceUiState(false, tr('voiceTapToSpeak'), '');
+        } else {
+          startVoiceListening();
+        }
+      });
+    }
+    document.querySelectorAll('[data-voice-sample]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const sample = btn.getAttribute('data-voice-sample') || '';
+        if (sample && Voice) {
+          executeVoiceCommand(Voice.parseCommand(sample), sample);
+        }
+      });
+    });
+    const voiceFallbackForm = document.getElementById('voice-fallback-form');
+    if (voiceFallbackForm) {
+      voiceFallbackForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const inp = document.getElementById('voice-fallback-input');
+        const txt = inp ? String(inp.value || '').trim() : '';
+        if (!txt || !Voice) return;
+        executeVoiceCommand(Voice.parseCommand(txt), txt);
+      });
+    }
+
+    const sidebarVoiceBtn = document.getElementById('btn-sidebar-voice');
+    if (sidebarVoiceBtn) sidebarVoiceBtn.addEventListener('click', function () { openVoiceModal(true); });
+    const mobileVoiceBtn = document.getElementById('btn-mobile-voice');
+    if (mobileVoiceBtn) mobileVoiceBtn.addEventListener('click', function () { openVoiceModal(true); });
+
     document.addEventListener('click', function (e) {
+      const voiceBtn = e.target && e.target.closest ? e.target.closest('[data-open-voice]') : null;
+      if (voiceBtn) {
+        openVoiceModal(true);
+        return;
+      }
+      const safeToggle = e.target && e.target.closest ? e.target.closest('[data-toggle-kids-safe]') : null;
+      if (safeToggle) {
+        toggleKidsSafeMode();
+        return;
+      }
       document.querySelectorAll('.quick-jump-wrap').forEach(function (w) {
         if (!w.contains(e.target)) {
           const dd = w.querySelector('.quick-jump-dropdown');
@@ -4192,10 +4754,42 @@
       });
     });
 
+    const closePgBtn = document.getElementById('btn-close-parent-gate');
+    if (closePgBtn) closePgBtn.addEventListener('click', closeParentGate);
+    const cancelPgBtn = document.getElementById('btn-cancel-parent-gate');
+    if (cancelPgBtn) cancelPgBtn.addEventListener('click', closeParentGate);
+    const pgModal = document.getElementById('parent-gate-modal');
+    if (pgModal) {
+      pgModal.addEventListener('click', function (e) {
+        if (e.target.id === 'parent-gate-modal') closeParentGate();
+      });
+    }
+    const pgForm = document.getElementById('parent-gate-form');
+    if (pgForm) {
+      pgForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const inp = document.getElementById('parent-gate-input');
+        const errEl = document.getElementById('parent-gate-error');
+        const rawVal = inp ? String(inp.value || '').trim() : '';
+        if (rawVal !== '' && Number(rawVal) === ui.parentGateAnswer) {
+          closeParentGate();
+          Store.updateSettings({ kidsSafeMode: false });
+          showToast('Kids Safe Mode unlocked.');
+        } else if (errEl) {
+          errEl.textContent = tr('parentGateWrong');
+          errEl.classList.remove('hidden');
+          if (inp) { inp.value = ''; inp.focus(); }
+        }
+      });
+    }
+
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         closeBookPicker();
         closeVerseDrawer();
+        closeParentGate();
+        closeVoiceModal();
+        closeConfirmModal();
         if (document.body.classList.contains('focus-mode')) {
           document.body.classList.remove('focus-mode');
           renderReaderView();
@@ -4318,7 +4912,28 @@
     const sidebarShareBtn = document.getElementById('btn-sidebar-share');
     if (sidebarShareBtn) sidebarShareBtn.addEventListener('click', shareAppLink);
 
-    renderCurrentView();
+    const sidebarLargeBtn = document.getElementById('btn-sidebar-large-ui');
+    if (sidebarLargeBtn) {
+      sidebarLargeBtn.addEventListener('click', function () {
+        const cur = Store.getSettings();
+        const next = !cur.largeUi;
+        Store.updateSettings({ largeUi: next, fontSize: next && (cur.fontSize || 19) < 22 ? 22 : (cur.fontSize || 19) });
+        showToast(next ? tr('largePrintFull') + ' ✓' : tr('largePrintLabel') + ' off');
+      });
+    }
+
+    if (deepLinkView) {
+      switchView(deepLinkView);
+      if (deepLinkView === 'reader' && !ui.readerChapterData && !ui.readerLoading) {
+        loadReaderChapter();
+      }
+      if (deepLinkView === 'sync') {
+        refreshCacheCount();
+        Store.fetchServerInfo().then(function () { renderSyncView(); });
+      }
+    } else {
+      renderCurrentView();
+    }
 
     const updateReloadBtn = document.getElementById('btn-app-update-reload');
     if (updateReloadBtn) {

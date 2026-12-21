@@ -205,13 +205,12 @@
   TRANSLATIONS.forEach(function (t) { TRANSLATION_MAP[t.id] = t; });
 
   const LANGUAGE_OPTIONS = [
-    { id: 'en', label: 'English', defaultTr: 'WEB', trIds: ['WEB', 'BBE', 'KJV', 'ASV'] },
+    { id: 'en', label: 'English', defaultTr: 'WEB', trIds: ['WEB', 'BBE', 'KJV', 'ASV', 'JPS', 'JPS85'] },
     { id: 'fr', label: 'Français', defaultTr: 'FR_LSG', trIds: ['FR_LSG', 'FR_DARBY'] },
     { id: 'ro', label: 'Română', defaultTr: 'RON_COR', trIds: ['RON_COR', 'RON_BTF'] },
     { id: 'tw_asa', label: 'Asante Twi', defaultTr: 'TWI_ASA', trIds: ['TWI_ASA'] },
     { id: 'tw_aka', label: 'Akuapem Twi', defaultTr: 'TWI_AKA', trIds: ['TWI_AKA'] },
-    { id: 'ee', label: 'Éwé', defaultTr: 'EWE', trIds: ['EWE'] },
-    { id: 'he_en', label: 'Hebrew Bible', defaultTr: 'JPS', trIds: ['JPS', 'JPS85'] }
+    { id: 'ee', label: 'Éwé', defaultTr: 'EWE', trIds: ['EWE'] }
   ];
 
   function getLanguageOptionForTranslation(translationId) {
@@ -1008,6 +1007,14 @@
       }
     }
 
+    function hasWordPrefix(text, prefix) {
+      const words = text.split(/\s+/);
+      for (let w = 0; w < words.length; w++) {
+        if (words[w].startsWith(prefix)) return true;
+      }
+      return false;
+    }
+
     const canon = global.BibleData.getBooksCanonical();
     for (let i = 0; i < canon.length; i++) {
       const b = canon[i];
@@ -1018,8 +1025,8 @@
         bump(b.id, 100);
       } else if (name.startsWith(bookOnly) || abbr.startsWith(bookOnly) || singular.startsWith(bookOnly)) {
         bump(b.id, 85);
-      } else if (bookOnly.length >= 2 && (name.indexOf(bookOnly) !== -1 || abbr.indexOf(bookOnly) !== -1)) {
-        bump(b.id, 55);
+      } else if (bookOnly.length >= 2 && (hasWordPrefix(name, bookOnly) || hasWordPrefix(abbr, bookOnly))) {
+        bump(b.id, 65);
       }
     }
 
@@ -1029,7 +1036,7 @@
       const bId = MULTILINGUAL_BOOK_ALIASES[ak];
       if (ak === bookOnly) bump(bId, 98);
       else if (ak.startsWith(bookOnly)) bump(bId, 82);
-      else if (bookOnly.length >= 3 && ak.indexOf(bookOnly) !== -1) bump(bId, 50);
+      else if (bookOnly.length >= 3 && hasWordPrefix(ak, bookOnly)) bump(bId, 60);
     }
 
     const results = Object.keys(scoreById)
@@ -1182,11 +1189,27 @@
       const data = await res.json();
       const rawResults = Array.isArray(data && data.results) ? data.results : [];
 
+      let wholeRx = null;
+      if (matchWhole) {
+        const escQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        try {
+          wholeRx = new RegExp('(^|[^\\p{L}\\p{N}])' + escQ + '($|[^\\p{L}\\p{N}])', 'iu');
+        } catch (_rxErr) {
+          wholeRx = new RegExp('(^|[^A-Za-z0-9\\u00C0-\\u024F])' + escQ + '($|[^A-Za-z0-9\\u00C0-\\u024F])', 'i');
+        }
+      }
+
       const results = [];
+      let filteredOut = 0;
       for (let i = 0; i < rawResults.length; i++) {
         const item = rawResults[i];
         const book = getBookByCanonNumber(Number(item.book));
         if (!book) continue;
+        const cleanText = cleanBollsHtml(item.text);
+        if (wholeRx && !wholeRx.test(cleanText)) {
+          filteredOut++;
+          continue;
+        }
         results.push({
           bookId: book.id,
           bookName: book.name,
@@ -1194,11 +1217,13 @@
           testament: book.testament,
           chapter: Number(item.chapter),
           verse: Number(item.verse),
-          text: cleanBollsHtml(item.text)
+          text: cleanText
         });
       }
 
-      const total = Number(data && data.total) || results.length;
+      const rawTotal = Number(data && data.total) || results.length;
+      const isFinalServerPage = rawResults.length < limit;
+      const total = (filteredOut > 0 && isFinalServerPage && page === 1) ? results.length : rawTotal;
       const exactMatches = Number(data && data.exact_matches) || total;
 
       const concLabelMap = {
@@ -1214,7 +1239,7 @@
         page: page,
         limit: limit,
         results: results,
-        hasMore: (page * limit) < total && results.length > 0,
+        hasMore: !isFinalServerPage && (page * limit) < rawTotal,
         fromOfflineCache: false,
         note: isJps
           ? 'Searching Old Testament concordance via World English Bible (tap any verse to read it in your selected Hebrew Bible translation).'

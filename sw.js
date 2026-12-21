@@ -1,9 +1,10 @@
 /* ============================================================================
    sw.js — Selah Service Worker
-   Caches the entire app shell for instant offline launches on desktop & phone.
+   Network-first for App Shell while online (so updates show immediately on
+   one refresh), with instant offline cache fallback when disconnected.
    API routes (/api/*) always bypass the cache so Wi-Fi sync stays fresh.
    ============================================================================ */
-const CACHE_NAME = 'selah-shell-v26';
+const CACHE_NAME = 'selah-shell-v36';
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,6 +16,9 @@ const APP_SHELL = [
   './js/storage-sync.js',
   './js/i18n.js',
   './js/audio-reader.js',
+  './js/voice-nav.js',
+  './js/kids-stories-fr.js',
+  './js/kids-stories-ro.js',
   './js/kids-stories.js',
   './js/qr.js',
   './js/app.js',
@@ -27,7 +31,15 @@ const APP_SHELL = [
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(APP_SHELL);
+      return Promise.all(
+        APP_SHELL.map(function (url) {
+          return fetch(new Request(url, { cache: 'reload' })).then(function (res) {
+            if (res && res.ok) return cache.put(url, res);
+          }).catch(function () {
+            return cache.add(url).catch(function () {});
+          });
+        })
+      );
     }).then(function () {
       return self.skipWaiting();
     })
@@ -63,22 +75,20 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // Same-origin App Shell: cache-first, updating in background
+  // Same-origin App Shell: network-first (fresh immediately online) with instant cache fallback offline
   event.respondWith(
-    caches.match(req).then(function (cached) {
-      const networkFetch = fetch(req).then(function (res) {
-        if (res && res.status === 200 && res.type === 'basic') {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then(function (cache) {
-            cache.put(req, clone);
-          });
-        }
-        return res;
-      }).catch(function () {
-        return cached;
+    fetch(new Request(req, { cache: 'no-cache' })).then(function (res) {
+      if (res && res.status === 200 && res.type === 'basic') {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then(function (cache) {
+          cache.put(req, clone);
+        });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(req).then(function (cached) {
+        return cached || caches.match('./index.html');
       });
-
-      return cached || networkFetch;
     })
   );
 });

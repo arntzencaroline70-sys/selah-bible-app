@@ -25,6 +25,8 @@
       autoPlayNext: true,
       kidsAgeGroup: 'growing',
       uiLang: 'auto',
+      largeUi: false,
+      kidsSafeMode: false,
       updatedAt: 0
     };
   }
@@ -102,6 +104,8 @@
     if (rawSettings.uiLang === 'auto' || rawSettings.uiLang === 'en' || rawSettings.uiLang === 'fr' || rawSettings.uiLang === 'ro' || rawSettings.uiLang === 'tw' || rawSettings.uiLang === 'ee') {
       out.uiLang = rawSettings.uiLang;
     }
+    if (rawSettings.largeUi !== undefined) out.largeUi = Boolean(rawSettings.largeUi);
+    if (rawSettings.kidsSafeMode !== undefined) out.kidsSafeMode = Boolean(rawSettings.kidsSafeMode);
     if (rawSettings.updatedAt !== undefined) out.updatedAt = Number(rawSettings.updatedAt) || 0;
     return out;
   }
@@ -113,35 +117,42 @@
     base.planYear = Math.max(2000, Math.min(2100, Number(raw.planYear) || new Date().getFullYear()));
 
     if (raw.chapterChanges && typeof raw.chapterChanges === 'object') {
+      let count = 0;
       Object.keys(raw.chapterChanges).forEach(function (k) {
-        if (!isSafeKey(k, VALID_UNIT_KEY_RX)) return;
+        if (count >= 5000 || !isSafeKey(k, VALID_UNIT_KEY_RX)) return;
         const entry = raw.chapterChanges[k];
         if (entry && typeof entry === 'object') {
           base.chapterChanges[k] = { done: Boolean(entry.done), ts: Number(entry.ts) || 1 };
+          count++;
         }
       });
     }
     if (raw.kidsStories && typeof raw.kidsStories === 'object') {
+      let count = 0;
       Object.keys(raw.kidsStories).forEach(function (k) {
-        if (!isSafeKey(k, VALID_STORY_KEY_RX)) return;
+        if (count >= 100 || !isSafeKey(k, VALID_STORY_KEY_RX)) return;
         const entry = raw.kidsStories[k];
         if (entry && typeof entry === 'object') {
           base.kidsStories[k] = { done: Boolean(entry.done), ts: Number(entry.ts) || 1 };
+          count++;
         }
       });
     }
     if (raw.highlights && typeof raw.highlights === 'object') {
+      let count = 0;
       Object.keys(raw.highlights).forEach(function (k) {
-        if (!isSafeKey(k, VALID_VERSE_KEY_RX)) return;
+        if (count >= 5000 || !isSafeKey(k, VALID_VERSE_KEY_RX)) return;
         const entry = raw.highlights[k];
         if (entry && typeof entry === 'object') {
           base.highlights[k] = { color: sanitizeHighlightColor(entry.color), ts: Number(entry.ts) || 1 };
+          count++;
         }
       });
     }
     if (raw.bookmarks && typeof raw.bookmarks === 'object') {
+      let count = 0;
       Object.keys(raw.bookmarks).forEach(function (k) {
-        if (!isSafeKey(k, VALID_VERSE_KEY_RX)) return;
+        if (count >= 2000 || !isSafeKey(k, VALID_VERSE_KEY_RX)) return;
         const entry = raw.bookmarks[k];
         if (entry && typeof entry === 'object') {
           const bId = String(entry.bookId || '');
@@ -154,12 +165,14 @@
             snippet: String(entry.snippet || '').slice(0, 200),
             ts: Number(entry.ts) || 1
           };
+          count++;
         }
       });
     }
     if (raw.notes && typeof raw.notes === 'object') {
+      let count = 0;
       Object.keys(raw.notes).forEach(function (k) {
-        if (!isSafeKey(k, VALID_VERSE_KEY_RX)) return;
+        if (count >= 2000 || !isSafeKey(k, VALID_VERSE_KEY_RX)) return;
         const entry = raw.notes[k];
         if (entry && typeof entry === 'object') {
           const bId = String(entry.bookId || '');
@@ -171,6 +184,7 @@
             verse: Math.max(1, Math.min(200, Number(entry.verse) || 1)),
             ts: Number(entry.ts) || 1
           };
+          count++;
         }
       });
     }
@@ -257,12 +271,29 @@
   let pushTimer = null;
   const listeners = [];
 
+  function detectBrowserDefaultTranslation() {
+    try {
+      const langs = (global.navigator && Array.isArray(global.navigator.languages) && global.navigator.languages.length)
+        ? global.navigator.languages
+        : [global.navigator && global.navigator.language];
+      for (let i = 0; i < langs.length; i++) {
+        const code = String(langs[i] || '').toLowerCase();
+        if (code.startsWith('fr')) return 'FR_LSG';
+        if (code.startsWith('ro')) return 'RON_COR';
+        if (code.startsWith('en')) return 'WEB';
+      }
+    } catch (_e) {}
+    return 'WEB';
+  }
+
   function loadLocalState() {
     try {
       const raw = global.localStorage.getItem(STORAGE_KEY);
       if (raw) return sanitizeState(JSON.parse(raw));
     } catch (_e) {}
-    return createEmptyState();
+    const fresh = createEmptyState();
+    fresh.settings.translation = detectBrowserDefaultTranslation();
+    return fresh;
   }
 
   function saveLocalState() {
@@ -707,11 +738,19 @@
     } else {
       throw new Error('Invalid sync code format. It should begin with SELAH1-.');
     }
-    const bin = atob(payloadB64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const jsonStr = new TextDecoder().decode(bytes);
-    const compact = JSON.parse(jsonStr);
+    let compact;
+    try {
+      const bin = atob(payloadB64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const jsonStr = new TextDecoder().decode(bytes);
+      compact = JSON.parse(jsonStr);
+    } catch (_decodeErr) {
+      throw new Error('Invalid or corrupted sync code. Please copy the full code and try again.');
+    }
+    if (!compact || typeof compact !== 'object' || Array.isArray(compact)) {
+      throw new Error('Invalid or corrupted sync code. Please copy the full code and try again.');
+    }
 
     const now = Date.now();
     const incoming = createEmptyState();
@@ -775,6 +814,9 @@
       throw new Error('Backup file is too large (max 2 MB).');
     }
     const parsed = JSON.parse(jsonText);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Invalid Selah backup file.');
+    }
     const res = mergeStates(state, parsed);
     state = res.state;
     saveLocalState();

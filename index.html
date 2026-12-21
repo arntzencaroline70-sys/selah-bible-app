@@ -62,7 +62,7 @@
         </button>
         <button class="nav-btn" data-view="concordance" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/><path d="M11 8v6"/></svg>
-          <span data-i18n="navConcordance">Concordance</span>
+          <span data-i18n="navConcordance">Search Bible</span>
         </button>
         <button class="nav-btn" data-view="kids" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
@@ -79,9 +79,17 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button class="btn btn-primary btn-sm sidebar-voice-btn" id="btn-sidebar-voice" type="button" aria-label="Speak to open a chapter">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          <span data-i18n="voiceSpeakBtn">Speak</span>
+        </button>
         <button class="btn btn-secondary btn-sm sidebar-share-btn" id="btn-sidebar-share" type="button">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
           <span data-i18n="shareAppBtn">Share App</span>
+        </button>
+        <button class="btn btn-secondary btn-sm sidebar-access-btn" id="btn-sidebar-large-ui" type="button" aria-pressed="false">
+          <span aria-hidden="true">A+</span>
+          <span data-i18n="largePrintLabel">Large Print</span>
         </button>
         <div class="sync-status-pill" id="sidebar-sync-pill" title="Sync status">
           <span class="status-dot" id="sync-dot"></span>
@@ -107,6 +115,10 @@
           <span class="mobile-title" id="mobile-header-title">Selah - Bible App</span>
         </div>
         <div class="mobile-header-right">
+          <button type="button" class="mobile-conc-pill mobile-voice-pill" id="btn-mobile-voice" title="Speak to open a chapter" aria-label="Speak to open a chapter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            <span data-i18n="voiceSpeakBtn">Speak</span>
+          </button>
           <button type="button" class="mobile-conc-pill" id="btn-mobile-kids" title="Kids Bible Stories (Ages 1-10)" aria-label="Open Kids Bible Stories">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
             <span data-i18n="navKidsShort">Kids</span>
@@ -199,16 +211,16 @@
   <div class="modal-backdrop hidden" id="book-picker-modal" role="dialog" aria-modal="true" aria-labelledby="picker-title">
     <div class="modal-sheet modal-large">
       <div class="modal-header">
-        <h2 id="picker-title">Browse Scripture</h2>
+        <h2 id="picker-title" data-i18n="pickerTitle">Browse Scripture</h2>
         <button type="button" class="icon-btn" id="btn-close-picker" aria-label="Close">✕</button>
       </div>
       <div class="picker-controls">
         <div class="segmented" id="picker-order-toggle">
-          <button type="button" class="seg-btn active" data-order="chronological">Chronological</button>
-          <button type="button" class="seg-btn" data-order="canonical">Standard</button>
-          <button type="button" class="seg-btn" data-order="tanakh">Tanakh</button>
+          <button type="button" class="seg-btn active" data-order="chronological" data-i18n="pickerChrono">Chronological</button>
+          <button type="button" class="seg-btn" data-order="canonical" data-i18n="pickerStandard">Standard</button>
+          <button type="button" class="seg-btn" data-order="tanakh" data-i18n="pickerTanakh">Tanakh</button>
         </div>
-        <input type="search" id="picker-search" class="text-input" placeholder="Type a book or verse (e.g., Psalms, Romans 8, John 3:16, Jean 3:16)...">
+        <input type="search" id="picker-search" class="text-input" data-i18n-placeholder="pickerSearchPh" placeholder="Type a book or verse (e.g. Psalms, John 3:16)">
       </div>
       <div class="modal-body" id="picker-body"></div>
     </div>
@@ -226,32 +238,100 @@
       </div>
       <div class="modal-body">
         <div class="drawer-section">
-          <label class="drawer-label">Highlight Verse</label>
+          <label class="drawer-label" data-i18n="hlVerseLabel">Highlight Verse</label>
           <div class="highlight-swatches" id="highlight-swatches">
-            <button type="button" class="swatch swatch-gold" data-color="gold" title="Gold">Gold</button>
-            <button type="button" class="swatch swatch-sage" data-color="sage" title="Sage">Sage</button>
-            <button type="button" class="swatch swatch-sky" data-color="sky" title="Sky">Sky</button>
-            <button type="button" class="swatch swatch-rose" data-color="rose" title="Rose">Rose</button>
-            <button type="button" class="swatch swatch-clear" data-color="" title="Remove Highlight">Clear</button>
+            <button type="button" class="swatch swatch-gold" data-color="gold" title="Gold" data-i18n="colorGold">Gold</button>
+            <button type="button" class="swatch swatch-sage" data-color="sage" title="Sage" data-i18n="colorSage">Sage</button>
+            <button type="button" class="swatch swatch-sky" data-color="sky" title="Sky" data-i18n="colorSky">Sky</button>
+            <button type="button" class="swatch swatch-rose" data-color="rose" title="Rose" data-i18n="colorRose">Rose</button>
+            <button type="button" class="swatch swatch-clear" data-color="" title="Remove Highlight" data-i18n="colorClear">Clear</button>
           </div>
         </div>
         <div class="drawer-actions-row">
           <button type="button" class="btn btn-secondary" id="btn-verse-listen">Listen Here</button>
-          <button type="button" class="btn btn-secondary" id="btn-verse-bookmark">Bookmark</button>
-          <button type="button" class="btn btn-secondary" id="btn-verse-copy">Copy</button>
-          <button type="button" class="btn btn-secondary hidden" id="btn-verse-share">Share</button>
+          <button type="button" class="btn btn-secondary" id="btn-verse-bookmark" data-i18n="bookmarkBtn">☆ Bookmark</button>
+          <button type="button" class="btn btn-secondary" id="btn-verse-copy" data-i18n="copyBtn">Copy</button>
+          <button type="button" class="btn btn-secondary hidden" id="btn-verse-share" data-i18n="shareBtn">Share</button>
         </div>
         <div class="drawer-actions-row" style="margin-top:-6px;">
-          <a class="btn btn-secondary btn-sm" id="link-verse-strongs" href="#" target="_blank" rel="noopener noreferrer" style="flex:1;">Strong’s Hebrew/Greek (BLB) ↗</a>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-verse-open-conc" style="flex:1;">Search Concordance</button>
+          <a class="btn btn-secondary btn-sm" id="link-verse-strongs" href="#" target="_blank" rel="noopener noreferrer" data-i18n="wordStudyBtn">Word Study ↗</a>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-verse-open-conc" data-i18n="searchThisBibleBtn">Search This Bible</button>
         </div>
         <div class="drawer-section">
-          <label class="drawer-label" for="verse-note-input">Personal Study Note</label>
-          <textarea id="verse-note-input" class="textarea-input" rows="4" placeholder="Write a reflection, prayer, or cross-reference..."></textarea>
+          <label class="drawer-label" for="verse-note-input" data-i18n="studyNoteLabel">Personal Study Note</label>
+          <textarea id="verse-note-input" class="textarea-input" rows="4" data-i18n-placeholder="studyNotePh" placeholder="Write a reflection, prayer, or cross-reference..."></textarea>
           <div class="drawer-note-footer">
-            <button type="button" class="btn btn-ghost hidden" id="btn-delete-note">Delete Note</button>
-            <button type="button" class="btn btn-primary" id="btn-save-note">Save Note</button>
+            <button type="button" class="btn btn-ghost hidden" id="btn-delete-note" data-i18n="deleteNoteBtn">Delete Note</button>
+            <button type="button" class="btn btn-primary" id="btn-save-note" data-i18n="saveNoteBtn">Save Note</button>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Parent Gate Modal (for unlocking Kids Safe Mode safely on iPhone, Android & Desktop) -->
+  <div class="modal-backdrop hidden" id="parent-gate-modal" role="dialog" aria-modal="true" aria-labelledby="parent-gate-title">
+    <div class="modal-sheet modal-compact">
+      <div class="modal-header">
+        <h3 id="parent-gate-title" data-i18n="kidsSafeOffBtn">Unlock Kids Safe Mode</h3>
+        <button type="button" class="icon-btn" id="btn-close-parent-gate" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="parent-gate-form">
+          <p id="parent-gate-question" style="margin:0 0 12px;font-size:16px;font-weight:650;"></p>
+          <input type="number" inputmode="numeric" id="parent-gate-input" class="text-input" autocomplete="off" style="width:100%;margin-bottom:12px;" placeholder="0">
+          <p id="parent-gate-error" class="hidden" style="margin:0 0 10px;font-size:13px;color:var(--accent);font-weight:600;"></p>
+          <div class="drawer-note-footer">
+            <button type="button" class="btn btn-secondary" id="btn-cancel-parent-gate" data-i18n="doneBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="btn-confirm-parent-gate" data-i18n="kidsSafeOffBtn">Unlock</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Voice Navigation Modal (Speak to Open Any Chapter or Command) -->
+  <div class="modal-backdrop hidden" id="voice-nav-modal" role="dialog" aria-modal="true" aria-labelledby="voice-modal-title">
+    <div class="modal-sheet modal-compact">
+      <div class="modal-header">
+        <h3 id="voice-modal-title" data-i18n="voiceModalTitle">Speak to Open a Chapter</h3>
+        <button type="button" class="icon-btn" id="btn-close-voice" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="voice-panel-center">
+          <button type="button" class="voice-mic-circle" id="btn-voice-mic-toggle" aria-label="Start or stop listening">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          </button>
+          <div id="voice-status-text" class="voice-status-text" role="status" aria-live="polite" data-i18n="voiceTapToSpeak">Tap to Speak</div>
+          <div id="voice-transcript-box" class="voice-transcript-box hidden"></div>
+        </div>
+        <p class="voice-examples-hint" data-i18n="voiceExamplesHint">Try saying: “Please take me to Psalm 23”, “John chapter 3 verse 16”, “Read Romans 8 to me”, “Next chapter”, or “Kids stories”.</p>
+        <div class="voice-quick-chips" id="voice-quick-chips">
+          <button type="button" class="btn btn-secondary btn-sm" data-voice-sample="Please take me to Psalm 23">Psalm 23</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-voice-sample="Take me to John chapter 3 verse 16">John 3:16</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-voice-sample="Read Romans 8 to me">Romans 8</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-voice-sample="Open Kids stories">Kids Stories</button>
+        </div>
+        <form id="voice-fallback-form" style="display:flex;gap:8px;margin-top:12px;">
+          <input type="text" id="voice-fallback-input" class="text-input" data-i18n-placeholder="voiceTypeFallbackPh" placeholder="Or type a request (e.g. take me to Psalm 23)..." style="flex:1;">
+          <button type="submit" class="btn btn-primary" data-i18n="goBtn">Go</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Built-In Safe Confirmation Modal (works reliably on iPhone PWA, Android & Desktop) -->
+  <div class="modal-backdrop hidden" id="confirm-action-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-action-title">
+    <div class="modal-sheet modal-compact">
+      <div class="modal-header">
+        <h3 id="confirm-action-title" data-i18n="confirmTitle">Please Confirm</h3>
+        <button type="button" class="icon-btn" id="btn-close-confirm" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-action-body" style="margin:0 0 18px;font-size:15.5px;line-height:1.5;color:var(--ink);"></p>
+        <div class="drawer-note-footer" style="gap:12px;">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-confirm" data-i18n="cancelBtn">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btn-ok-confirm" data-i18n="confirmBtn">Yes, Continue</button>
         </div>
       </div>
     </div>
@@ -267,6 +347,9 @@
   <script src="./js/storage-sync.js"></script>
   <script src="./js/i18n.js"></script>
   <script src="./js/audio-reader.js"></script>
+  <script src="./js/voice-nav.js"></script>
+  <script src="./js/kids-stories-fr.js"></script>
+  <script src="./js/kids-stories-ro.js"></script>
   <script src="./js/kids-stories.js"></script>
   <script src="./js/qr.js"></script>
   <script src="./js/app.js"></script>
