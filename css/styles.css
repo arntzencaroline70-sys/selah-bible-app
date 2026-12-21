@@ -4243,54 +4243,71 @@ html[data-large-ui="true"] .switcher-label {
 
 @media (max-width: 560px) {
   .mobile-header {
-    padding: calc(8px + env(safe-area-inset-top, 0px)) 7px 8px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 6px 8px;
     gap: 4px;
   }
 
   .mobile-header-left {
-    gap: 4px;
+    gap: 3px;
     flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
   }
 
   .mobile-brand-icon {
-    width: 21px;
-    height: 21px;
+    width: 19px;
+    height: 19px;
   }
 
   .mobile-title {
-    font-size: 14px;
+    font-size: 13.5px;
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .mobile-church-url,
-  .mobile-sermons-label {
+  .mobile-church-url {
     display: none;
   }
 
   .mobile-church-pill {
     min-height: 30px;
-    padding: 2px 3px;
-    border-radius: 8px;
+    padding: 2px 2px;
+    border-radius: 7px;
     flex-shrink: 0;
+  }
+
+  .mobile-church-pill .church-inline-frame {
+    padding: 1px 2px;
   }
 
   .mobile-church-pill .church-inline-logo {
     height: 20px;
-    max-width: 38px;
+    max-width: 36px;
   }
 
   .mobile-sermons-pill {
     min-height: 30px;
     height: 30px;
-    width: 30px;
-    padding: 0;
+    width: auto;
+    padding: 2px 7px 2px 5px;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 700;
     justify-content: center;
     border-radius: 8px;
+    flex-shrink: 0;
+  }
+
+  .mobile-sermons-pill svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  .mobile-sermons-label {
+    display: inline;
+    white-space: nowrap;
   }
 
   .header-brand-divider {
@@ -4310,11 +4327,16 @@ html[data-large-ui="true"] .switcher-label {
     gap: 3px;
   }
 
-  #btn-mobile-kids,
+  /* Kids Stories has a prominent golden button on Today; freeing this icon slot lets
+     Selah + Hope Baptist Logo + full "Sermons" label fit on one crisp line without ellipsis */
+  #btn-mobile-kids {
+    display: none;
+  }
+
   #btn-mobile-concordance,
   .mobile-header-right .icon-btn {
-    width: 34px;
-    min-width: 34px;
+    width: 33px;
+    min-width: 33px;
     height: 34px;
     min-height: 34px;
   }

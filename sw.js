@@ -4,7 +4,7 @@
    one refresh), with instant offline cache fallback when disconnected.
    API routes (/api/*) always bypass the cache so Wi-Fi sync stays fresh.
    ============================================================================ */
-const CACHE_NAME = 'selah-shell-v41';
+const CACHE_NAME = 'selah-shell-v42';
 const APP_SHELL = [
   './',
   './index.html',
